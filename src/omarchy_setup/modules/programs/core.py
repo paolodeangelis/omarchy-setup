@@ -194,13 +194,8 @@ PROGRAMS = (
         name="dropbox",
         label="Dropbox",
         description="Install Dropbox and its desktop integration through Omarchy.",
-        packages=(
-            "dropbox",
-            "dropbox-cli",
-            "libappindicator-gtk3",
-            "python-gpgme",
-            "nautilus-dropbox",
-        ),
+        # Omarchy owns dependencies; 4.6 replaced the indicator and removed Nautilus.
+        packages=("dropbox", "dropbox-cli"),
         install_command=("omarchy", "install", "service", "dropbox"),
         source="Omarchy system packages",
         upgrade_policy="system",

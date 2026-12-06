@@ -31,6 +31,18 @@ from omarchy_setup.modules.programs.core import (
 
 
 class ProgramBackendTests(unittest.TestCase):
+    @patch("omarchy_setup.modules.programs.core.subprocess.run")
+    def test_dropbox_detection_accepts_upstream_dependency_changes(self, run):
+        program = next(p for p in PROGRAMS if p.name == "dropbox")
+        paths = ProgramPaths(Path("/unused"), Path("/unused/.bashrc"))
+        installed = {"dropbox", "dropbox-cli", "libappindicator", "python-gpgme"}
+        run.side_effect = lambda command, **kwargs: subprocess.CompletedProcess(
+            command, 0 if set(command[3:]) <= installed else 1)
+        backend = OmarchyProgramBackend()
+        self.assertTrue(backend.is_installed(program, paths))
+        installed.remove("dropbox-cli")
+        self.assertFalse(backend.is_installed(program, paths))
+
     def test_vscode_uses_omarchy_installer_and_manages_only_its_bindings(self) -> None:
         program = next(program for program in PROGRAMS if program.name == "vscode")
         self.assertEqual(program.install_command, ("omarchy", "install", "editor", "vscode"))
