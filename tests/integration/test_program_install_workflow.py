@@ -99,12 +99,18 @@ class ProgramInstallWorkflowTests(unittest.TestCase):
             [
                 "mamba",
                 "zen",
+                "vscode",
                 "1password",
                 "dropbox",
                 "spotify",
                 "proton-vpn",
                 "libreoffice",
                 "onlyoffice",
+                "ovito",
+                "latex",
+                "zathura",
+                "pandoc",
+                "modules",
                 "bluebubbles",
                 "zotero",
                 "thunderbird",
@@ -117,7 +123,7 @@ class ProgramInstallWorkflowTests(unittest.TestCase):
         self.assertEqual(backend.defaults, [])
         self.assertEqual(backend.logins, [])
         self.assertEqual(backend.package_preparations, 1)
-        self.assertIn("[3/19] Installing Mamba", output)
+        self.assertIn("[3/25] Installing Mamba", output)
 
     def test_login_and_default_hooks_run_for_installed_program(self) -> None:
         backend = FakeBackend(installed={"zen"})
@@ -144,6 +150,7 @@ class ProgramInstallWorkflowTests(unittest.TestCase):
         backend = FakeBackend(
             installed={
                 "zen",
+                "vscode",
                 "mamba",
                 "1password",
                 "dropbox",
@@ -151,6 +158,7 @@ class ProgramInstallWorkflowTests(unittest.TestCase):
                 "proton-vpn",
                 "libreoffice",
                 "onlyoffice",
+                "ovito",
                 "bluebubbles",
                 "zotero",
                 "thunderbird",
@@ -164,7 +172,7 @@ class ProgramInstallWorkflowTests(unittest.TestCase):
 
         self.execute("all", backend, login=True, set_defaults=True)
 
-        self.assertEqual(backend.defaults, ["zen", "thunderbird"])
+        self.assertEqual(backend.defaults, ["zen", "vscode", "thunderbird"])
         self.assertEqual(
             backend.logins,
             [

@@ -117,6 +117,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     install = commands.add_parser("install", help="install optional programs and services")
+    install.add_argument("--extra-conf", action="store_true", help="apply optional program configuration (LaTeX: VimTeX Zathura viewer)")
     install.add_argument(
         "--install-only",
         action="store_true",
@@ -340,6 +341,7 @@ def main(
                 stdout=stdout,
                 progress=not args.no_progress,
                 install_only=args.install_only,
+                extra_conf=args.extra_conf,
             )
         if args.command == "uninstall":
             return run_uninstall(

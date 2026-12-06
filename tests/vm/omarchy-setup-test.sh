@@ -52,6 +52,9 @@ fi
 "$LAUNCHER" install all -y -d --quiet
 [[ -x "$HOME/.local/share/omarchy-setup/miniforge3/bin/mamba" ]]
 grep -Fq '# >>> omarchy-setup mamba >>>' "$HOME/.bashrc"
+pacman -Q environment-modules >/dev/null
+[[ -d /opt/modules && -d /opt/programs ]]
+bash -ic 'type module >/dev/null && [[ :$MODULEPATH: == *:/opt/modules:* ]]'
 
 echo "==> verify idempotent optional program installation"
 "$LAUNCHER" install all -y --quiet

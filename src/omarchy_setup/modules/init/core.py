@@ -29,6 +29,12 @@ UV_ARTIFACTS = {
         "0804e9b164c64b6914182d5920c08551958a095986f10a3731056df701126436",
     ),
 }
+SHELL_COMPLETION_START = "# >>> omarchy-setup command completion >>>"
+SHELL_COMPLETION_END = "# <<< omarchy-setup command completion <<<"
+SHELL_COMPLETION_BLOCK = f"""{SHELL_COMPLETION_START}
+# Omarchy hides internal omarchy-* binaries; keep this public launcher discoverable.
+complete -I -A command -X 'omarchy-!(setup)'
+{SHELL_COMPLETION_END}"""
 
 
 class InitError(RuntimeError):
@@ -41,6 +47,7 @@ class InitPaths:
     state_root: Path
     bin_dir: Path
     data_home: Path | None = None
+    shell_rc: Path | None = None
 
     @classmethod
     def for_user(cls) -> "InitPaths":
@@ -58,6 +65,7 @@ class InitPaths:
             state_root=state_home / "omarchy-setup",
             bin_dir=bin_dir,
             data_home=data_home,
+            shell_rc=Path.home() / ".bashrc",
         )
 
     @property
@@ -96,6 +104,10 @@ class InitPaths:
     @property
     def source_completion(self) -> Path:
         return self.repo_root / "completions" / "omarchy-setup"
+
+    @property
+    def bashrc(self) -> Path:
+        return self.shell_rc or self.bin_dir.parent / ".bashrc"
 
 
 class BootstrapBackend(Protocol):
@@ -244,6 +256,34 @@ def _completion_is_current(paths: InitPaths) -> bool:
     return paths.completion.is_symlink() and paths.completion.resolve() == paths.source_completion.resolve()
 
 
+def _shell_completion_is_current(paths: InitPaths) -> bool:
+    try:
+        contents = paths.bashrc.read_text()
+    except OSError:
+        return False
+    return (
+        contents.count(SHELL_COMPLETION_START) == 1
+        and contents.count(SHELL_COMPLETION_END) == 1
+        and SHELL_COMPLETION_BLOCK in contents
+    )
+
+
+def _install_shell_completion(paths: InitPaths) -> None:
+    try:
+        contents = paths.bashrc.read_text()
+    except OSError as error:
+        raise InitError(f"cannot read shell configuration: {paths.bashrc}") from error
+    starts = contents.count(SHELL_COMPLETION_START)
+    ends = contents.count(SHELL_COMPLETION_END)
+    if starts != ends or starts > 1:
+        raise InitError(f"malformed managed completion block in {paths.bashrc}")
+    if starts == 1:
+        begin = contents.index(SHELL_COMPLETION_START)
+        finish = contents.index(SHELL_COMPLETION_END, begin) + len(SHELL_COMPLETION_END)
+        contents = contents[:begin].rstrip() + "\n" + contents[finish:].lstrip("\n")
+    paths.bashrc.write_text(contents.rstrip() + "\n\n" + SHELL_COMPLETION_BLOCK + "\n")
+
+
 def _confirm(stdin: TextIO, stdout: TextIO) -> bool:
     print("Create or update the omarchy-setup environment? [y/N] ", end="", flush=True, file=stdout)
     return stdin.readline().strip().lower() in {"y", "yes"}
@@ -335,6 +375,8 @@ def run_init(
         raise InitError(f"repository launcher missing: {paths.source_launcher}")
     if not paths.source_completion.is_file():
         raise InitError(f"repository completion missing: {paths.source_completion}")
+    if not paths.bashrc.is_file():
+        raise InitError(f"shell configuration missing: {paths.bashrc}")
     if (paths.launcher.exists() or paths.launcher.is_symlink()) and not _launcher_is_current(paths):
         raise InitError(f"refusing to replace unrelated launcher: {paths.launcher}")
     if (paths.completion.exists() or paths.completion.is_symlink()) and not _completion_is_current(paths):
@@ -357,6 +399,7 @@ def run_init(
             needs_environment = True
     needs_launcher = not _launcher_is_current(paths)
     needs_completion = not _completion_is_current(paths)
+    needs_shell_completion = not _shell_completion_is_current(paths)
 
     changes = []
     if needs_uv:
@@ -367,6 +410,8 @@ def run_init(
         changes.append(f"link {paths.launcher} to this repository")
     if needs_completion:
         changes.append(f"link Bash completion at {paths.completion}")
+    if needs_shell_completion:
+        changes.append(f"make omarchy-setup discoverable in {paths.bashrc}")
 
     if not changes:
         backend.verify_environment(paths.environment)
@@ -430,8 +475,12 @@ def run_init(
         _install_launcher(paths)
     if needs_completion:
         _install_completion(paths)
+    if needs_shell_completion:
+        _install_shell_completion(paths)
 
     backend.verify_environment(paths.environment)
+    if not _shell_completion_is_current(paths):
+        raise InitError("shell command completion could not be verified")
     display.stage(5, "Initialization verified")
     if not quiet:
         print(f"Ready. Run: {paths.launcher} deblob --dry-run", file=stdout)

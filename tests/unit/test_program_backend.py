@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import subprocess
+import hashlib
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,19 +12,129 @@ from omarchy_setup.modules.programs import PROGRAMS, OmarchyProgramBackend, Prog
 from omarchy_setup.modules.programs.core import (
     MAMBA_BLOCK_END,
     MAMBA_BLOCK_START,
+    MODULES_BLOCK_START,
+    VSCODE_START,
     ZEN_BINDING_END,
     ZEN_BINDING_START,
     ZEN_PREF_START,
     _install_mamba_shell_block,
+    _install_environment_modules_config,
     _install_zen_binding,
     _install_zen_profile_config,
     _remove_zen_binding,
     _remove_zen_profile_config,
+    _remove_environment_modules_config,
     _install_thunderbird_binding,
+    _install_vscode_clipboard_bindings,
+    _remove_vscode_clipboard_bindings,
 )
 
 
 class ProgramBackendTests(unittest.TestCase):
+    def test_vscode_uses_omarchy_installer_and_manages_only_its_bindings(self) -> None:
+        program = next(program for program in PROGRAMS if program.name == "vscode")
+        self.assertEqual(program.install_command, ("omarchy", "install", "editor", "vscode"))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            paths = ProgramPaths(root / "data", root / ".bashrc", root / "config")
+            target = root / "config/Code/User/keybindings.json"
+            target.parent.mkdir(parents=True)
+            target.write_text('[\n  { "key": "ctrl+k", "command": "personal" },\n]\n')
+
+            _install_vscode_clipboard_bindings(paths)
+            first = target.read_text()
+            _install_vscode_clipboard_bindings(paths)
+            self.assertEqual(target.read_text(), first)
+            self.assertEqual(first.count(VSCODE_START), 1)
+            self.assertIn('"command": "personal"', first)
+            self.assertIn("workbench.action.terminal.paste", first)
+
+            _remove_vscode_clipboard_bindings(paths)
+            self.assertIn('"command": "personal"', target.read_text())
+            self.assertNotIn(VSCODE_START, target.read_text())
+
+    def test_ovito_official_archive_install_and_removal(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundle = root / "ovito-basic-test-x86_64"
+            (bundle / "bin").mkdir(parents=True)
+            (bundle / "bin/ovito").write_text("#!/bin/sh\n")
+            icon = bundle / "share/ovito/doc/manual/html/_images/ovito_logo_128.png"
+            icon.parent.mkdir(parents=True)
+            icon.write_bytes(b"icon")
+            archive = root / "ovito-basic-test-x86_64.tar.xz"
+            with tarfile.open(archive, "w:xz") as output:
+                output.add(bundle, arcname=bundle.name)
+            digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+            paths = ProgramPaths(
+                data_home=root / "data",
+                shell_rc=root / ".bashrc",
+                bin_home=root / "bin",
+            )
+            backend = OmarchyProgramBackend()
+            backend._run = lambda *args, **kwargs: subprocess.CompletedProcess(args, 0, "", "")
+            program = next(program for program in PROGRAMS if program.name == "ovito")
+
+            with patch(
+                "omarchy_setup.modules.programs.core.OVITO_ARTIFACTS",
+                {"x86_64": (archive.name, digest)},
+            ), patch(
+                "omarchy_setup.modules.programs.core.platform.machine",
+                return_value="x86_64",
+            ), patch(
+                "omarchy_setup.modules.programs.core.urllib.request.urlopen",
+                side_effect=lambda *args, **kwargs: archive.open("rb"),
+            ):
+                backend.install(program, paths, quiet=True)
+
+            self.assertTrue(backend.is_installed(program, paths))
+            launcher = paths.bin_home / "ovito"
+            self.assertFalse(launcher.is_symlink())
+            self.assertIn(str(paths.ovito_root / "bin/ovito"), launcher.read_text())
+            self.assertTrue(launcher.stat().st_mode & 0o100)
+            self.assertTrue((paths.data_home / "applications/org.ovito.Ovito.desktop").is_file())
+
+            backend.uninstall(program, paths, quiet=True)
+            self.assertFalse(paths.ovito_root.exists())
+            self.assertFalse((paths.bin_home / "ovito").exists())
+
+    def test_environment_modules_config_is_idempotent_and_preserves_opt_data(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shell_rc = root / ".bashrc"
+            shell_rc.write_text("# personal\n")
+            modules_init = root / "usr/share/modules/init/bash"
+            modules_init.parent.mkdir(parents=True)
+            modules_init.write_text("# module init\n")
+            paths = ProgramPaths(
+                data_home=root / "data",
+                shell_rc=shell_rc,
+                opt_root=root / "opt",
+                modules_init=modules_init,
+            )
+
+            def create_directories(command, *, capture=True):
+                self.assertEqual(command[:3], ("sudo", "install", "-d"))
+                for target in command[command.index("--") + 1:]:
+                    Path(target).mkdir(parents=True)
+                return subprocess.CompletedProcess(command, 0, "", "")
+
+            _install_environment_modules_config(paths, create_directories)
+            first = shell_rc.read_text()
+            _install_environment_modules_config(paths, create_directories)
+
+            self.assertEqual(shell_rc.read_text(), first)
+            self.assertEqual(first.count(MODULES_BLOCK_START), 1)
+            self.assertIn("# personal", first)
+            self.assertIn(str(root / "opt/modules"), first)
+            self.assertTrue((root / "opt/modules").is_dir())
+            self.assertTrue((root / "opt/programs").is_dir())
+
+            _remove_environment_modules_config(paths)
+            self.assertNotIn(MODULES_BLOCK_START, shell_rc.read_text())
+            self.assertTrue((root / "opt/modules").is_dir())
+            self.assertTrue((root / "opt/programs").is_dir())
+
     @patch("omarchy_setup.modules.programs.core.subprocess.run")
     def test_package_preflight_is_noop_when_sync_database_is_available(self, run) -> None:
         run.return_value = subprocess.CompletedProcess(
@@ -332,6 +444,15 @@ class ProgramBackendTests(unittest.TestCase):
             ("omarchy", "pkg", "aur", "add", "onlyoffice-bin"),
         )
         self.assertIsNone(program.login_command)
+
+    def test_ovito_uses_pinned_upstream_binary(self) -> None:
+        program = next(program for program in PROGRAMS if program.name == "ovito")
+
+        self.assertEqual(program.packages, ())
+        self.assertEqual(program.install_command, ())
+        self.assertEqual(program.kind, "ovito")
+        self.assertEqual(program.source, "Pinned upstream binary")
+        self.assertEqual(program.upgrade_policy, "manual")
 
     def test_zotero_uses_aur_binary_and_opens_account_onboarding(self) -> None:
         program = next(program for program in PROGRAMS if program.name == "zotero")

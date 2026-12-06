@@ -13,6 +13,16 @@
 --   },
 -- })
 
+
+hl.config({
+  general = {
+    border_size = 3,
+  },
+  decoration = {
+    rounding = 10,
+  },
+})
+
 -- Keep application windows visually consistent with both Olio bar styles.
 hl.config({
   decoration = {
@@ -21,8 +31,13 @@ hl.config({
 })
 
 o.window({ tag = "default-opacity" }, {
-  opacity = "1.0 0.92",
+  opacity = "1.0 0.87",
 })
+
+o.window({ tag = "transparent-window" }, {
+  opacity = "1.0 0.87",
+})
+
 
 -- https://wiki.hypr.land/Configuring/Basics/Variables/#animations
 -- hl.config({

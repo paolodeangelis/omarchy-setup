@@ -4,8 +4,10 @@ import configparser
 import hashlib
 import os
 import platform
+import re
 import shutil
 import subprocess
+import tarfile
 import tempfile
 import urllib.request
 from dataclasses import dataclass
@@ -36,6 +38,14 @@ MINIFORGE_ARTIFACTS = {
     ),
 }
 
+OVITO_VERSION = "3.17.2"
+OVITO_ARTIFACTS = {
+    "x86_64": (
+        f"ovito-basic-{OVITO_VERSION}-x86_64.tar.xz",
+        "b5cfe6aceee886888dc71037deb597f8f87d23a90fe91caf438b5afdadb53e1f",
+    ),
+}
+
 
 @dataclass(frozen=True)
 class ProgramPaths:
@@ -44,6 +54,8 @@ class ProgramPaths:
     config_home: Path | None = None
     state_home: Path | None = None
     bin_home: Path | None = None
+    opt_root: Path = Path("/opt")
+    modules_init: Path = Path("/usr/share/modules/init/bash")
 
     @classmethod
     def for_user(cls) -> "ProgramPaths":
@@ -64,6 +76,10 @@ class ProgramPaths:
     @property
     def mamba_root(self) -> Path:
         return self.data_home / "omarchy-setup" / "miniforge3"
+
+    @property
+    def ovito_root(self) -> Path:
+        return self.data_home / "omarchy-setup" / f"ovito-basic-{OVITO_VERSION}"
 
 
 @dataclass(frozen=True)
@@ -152,6 +168,18 @@ PROGRAMS = (
         kind="zen",
     ),
     Program(
+        name="vscode",
+        label="Visual Studio Code",
+        description="Install VS Code through Omarchy and configure its integrated terminal.",
+        packages=("visual-studio-code-bin",),
+        install_command=("omarchy", "install", "editor", "vscode"),
+        source="Omarchy system packages",
+        upgrade_policy="system",
+        default_command=("omarchy", "default", "editor", "code"),
+        aliases=("code", "visual-studio-code"),
+        kind="vscode",
+    ),
+    Program(
         name="1password",
         label="1Password",
         description="Install the 1Password desktop app and CLI through Omarchy.",
@@ -229,6 +257,60 @@ PROGRAMS = (
         source="AUR",
         upgrade_policy="system",
         aliases=("onlyoffice-desktop", "onlyoffice-desktopeditors"),
+    ),
+    Program(
+        name="ovito",
+        label="OVITO",
+        description="Install OVITO Basic for atomistic visualization and analysis.",
+        packages=(),
+        install_command=(),
+        source="Pinned upstream binary",
+        upgrade_policy="manual",
+        desktop_file="org.ovito.Ovito.desktop",
+        kind="ovito",
+    ),
+    Program(
+        name="latex",
+        label="LaTeX tools",
+        description="Install TeX Live extra utilities.",
+        packages=("texlive-binextra",),
+        install_command=("omarchy", "pkg", "add", "texlive-binextra"),
+        source="Pacman",
+        upgrade_policy="system",
+        aliases=("texlive",),
+    ),
+    Program(
+        name="zathura",
+        label="Zathura PDF viewer",
+        description="Install Zathura with the MuPDF PDF backend.",
+        packages=("zathura", "zathura-pdf-mupdf"),
+        install_command=("omarchy", "pkg", "add", "zathura", "zathura-pdf-mupdf"),
+        source="Pacman",
+        upgrade_policy="system",
+    ),
+    Program(
+        name="pandoc",
+        label="Pandoc",
+        description="Install the Pandoc command-line document converter.",
+        packages=("pandoc-cli",),
+        install_command=("omarchy", "pkg", "add", "pandoc-cli"),
+        source="Pacman",
+        upgrade_policy="system",
+        aliases=("pandoc-cli",),
+    ),
+    Program(
+        name="modules",
+        label="Environment Modules",
+        description=(
+            "Install HPC-style environment modules with software under "
+            "/opt/programs and modulefiles under /opt/modules."
+        ),
+        packages=("environment-modules",),
+        install_command=("omarchy", "pkg", "add", "environment-modules"),
+        source="Pacman",
+        upgrade_policy="system",
+        aliases=("environment-modules", "module"),
+        kind="environment-modules",
     ),
     Program(
         name="bluebubbles",
@@ -442,6 +524,8 @@ class OmarchyProgramBackend:
             return (paths.mamba_root / "bin" / "mamba").is_file()
         if program.kind == "winapps":
             return WinAppsInstaller(WinAppsPaths.from_program_paths(paths)).is_prepared()
+        if program.kind == "ovito":
+            return (paths.ovito_root / "bin" / "ovito").is_file()
         if program.kind == "zoom-native":
             return self._zoom_native_is_configured(paths)
         if program.flatpak_id is not None:
@@ -497,6 +581,9 @@ class OmarchyProgramBackend:
         if program.kind == "mamba":
             self._install_mamba(paths, quiet=quiet)
             return
+        if program.kind == "ovito":
+            self._install_ovito(paths, quiet=quiet)
+            return
         if program.kind == "winapps":
             self._run(program.install_command, capture=quiet)
             WinAppsInstaller(WinAppsPaths.from_program_paths(paths)).prepare()
@@ -518,10 +605,16 @@ class OmarchyProgramBackend:
         if program.kind == "zen":
             _install_zen_binding(paths)
             _install_zen_profile_config(paths)
+        elif program.kind == "vscode":
+            _install_vscode_clipboard_bindings(paths)
         elif program.kind == "thunderbird":
             _install_thunderbird_binding(paths)
         elif program.kind == "proton-vpn":
             self._configure_proton_vpn_launcher(paths)
+        elif program.kind == "environment-modules":
+            _install_environment_modules_config(paths, self._run)
+        elif program.kind == "ovito":
+            self._configure_ovito_launcher(paths)
 
     def uninstall(self, program: Program, paths: ProgramPaths, *, quiet: bool) -> None:
         if program.kind in {"mamba", "winapps"}:
@@ -543,7 +636,9 @@ class OmarchyProgramBackend:
                     "Thunderbird is the default mail client; select another default before uninstalling it"
                 )
 
-        if program.uninstall_command is not None:
+        if program.kind == "ovito":
+            self._remove_ovito(paths)
+        elif program.uninstall_command is not None:
             self._run(program.uninstall_command, capture=quiet)
         elif program.packages:
             installed = tuple(
@@ -567,12 +662,16 @@ class OmarchyProgramBackend:
         if program.kind == "zen":
             _remove_zen_binding(paths)
             _remove_zen_profile_config(paths)
+        elif program.kind == "vscode":
+            _remove_vscode_clipboard_bindings(paths)
         elif program.kind == "thunderbird":
             _remove_thunderbird_binding(paths)
         elif program.kind == "zoom-native":
             self._remove_zoom_native(paths)
         elif program.kind == "proton-vpn":
             self._remove_proton_vpn_launcher(paths)
+        elif program.kind == "environment-modules":
+            _remove_environment_modules_config(paths)
 
     def _configure_proton_vpn_launcher(self, paths: ProgramPaths) -> None:
         source = self.system_applications / "proton.vpn.app.gtk.desktop"
@@ -755,6 +854,85 @@ class OmarchyProgramBackend:
             raise ProgramError("Miniforge installed without a mamba executable")
         _install_mamba_shell_block(paths)
 
+    def _install_ovito(self, paths: ProgramPaths, *, quiet: bool) -> None:
+        artifact = OVITO_ARTIFACTS.get(platform.machine().lower())
+        if artifact is None:
+            raise ProgramError(
+                f"unsupported CPU architecture for OVITO: {platform.machine()}"
+            )
+        archive_name, expected_digest = artifact
+        root = paths.ovito_root
+        if root.exists():
+            raise ProgramError(f"refusing to overwrite incomplete OVITO installation: {root}")
+        root.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=root.parent) as directory:
+            temporary = Path(directory)
+            archive = temporary / archive_name
+            url = f"https://www.ovito.org/download/master/{archive_name}"
+            try:
+                with urllib.request.urlopen(url, timeout=300) as response, archive.open("wb") as output:
+                    shutil.copyfileobj(response, output)
+            except OSError as error:
+                raise ProgramError(f"failed to download OVITO: {error}") from error
+            with archive.open("rb") as input_file:
+                digest = hashlib.file_digest(input_file, "sha256").hexdigest()
+            if digest != expected_digest:
+                raise ProgramError(
+                    f"OVITO checksum mismatch: expected {expected_digest}, received {digest}"
+                )
+            with tarfile.open(archive, "r:xz") as bundle:
+                bundle.extractall(temporary, filter="data")
+            extracted = temporary / archive_name.removesuffix(".tar.xz")
+            if not (extracted / "bin" / "ovito").is_file():
+                raise ProgramError("OVITO archive does not contain bin/ovito")
+            extracted.rename(root)
+
+        self._configure_ovito_launcher(paths, quiet=quiet)
+
+    def _configure_ovito_launcher(self, paths: ProgramPaths, *, quiet: bool = False) -> None:
+        root = paths.ovito_root
+        executable = root / "bin" / "ovito"
+        if not executable.is_file():
+            raise ProgramError(f"OVITO executable is missing: {executable}")
+        bin_home = paths.bin_home or paths.data_home.parent / "bin"
+        bin_home.mkdir(parents=True, exist_ok=True)
+        launcher = bin_home / "ovito"
+        if launcher.is_symlink() or launcher.is_file():
+            launcher.unlink()
+        launcher.write_text(
+            "#!/bin/sh\n"
+            "# Managed by omarchy-setup: preserve OVITO's real path for qt.conf lookup.\n"
+            f"exec {_shell_quote(executable)} \"$@\"\n"
+        )
+        launcher.chmod(0o755)
+        applications = paths.data_home / "applications"
+        applications.mkdir(parents=True, exist_ok=True)
+        desktop = applications / "org.ovito.Ovito.desktop"
+        desktop.write_text(
+            "[Desktop Entry]\n"
+            "Type=Application\n"
+            "Name=OVITO\n"
+            "Comment=Visualize and analyze atomistic simulation data\n"
+            f"Exec={launcher} %F\n"
+            f"Icon={root}/share/ovito/doc/manual/html/_images/ovito_logo_128.png\n"
+            "Terminal=false\n"
+            "Categories=Education;Science;\n"
+            "StartupNotify=true\n"
+        )
+        self._run(("update-desktop-database", str(applications)), capture=quiet)
+
+    def _remove_ovito(self, paths: ProgramPaths) -> None:
+        bin_home = paths.bin_home or paths.data_home.parent / "bin"
+        launcher = bin_home / "ovito"
+        if launcher.is_file() and "Managed by omarchy-setup" in launcher.read_text():
+            launcher.unlink()
+        desktop = paths.data_home / "applications" / "org.ovito.Ovito.desktop"
+        if desktop.is_file() and f"Exec={launcher} %F" in desktop.read_text():
+            desktop.unlink()
+        if paths.ovito_root.is_dir():
+            shutil.rmtree(paths.ovito_root)
+        self._run(("update-desktop-database", str(desktop.parent)))
+
     def set_default(self, program: Program) -> None:
         if program.default_command is not None:
             self._run(program.default_command)
@@ -765,6 +943,13 @@ class OmarchyProgramBackend:
                 if selected != "org.mozilla.Thunderbird.desktop":
                     raise ProgramError(
                         f"Thunderbird default could not be verified; xdg-mime reports {selected!r}"
+                    )
+                return
+            if program.kind == "vscode":
+                selected = self._run(("omarchy", "default", "editor")).stdout.strip()
+                if selected != "code":
+                    raise ProgramError(
+                        f"VS Code default could not be verified; Omarchy reports {selected!r}"
                     )
                 return
             selected = self._run(("omarchy", "default", "browser")).stdout.strip()
@@ -814,8 +999,12 @@ ZEN_BINDING_START = "-- >>> omarchy-setup zen >>>"
 ZEN_BINDING_END = "-- <<< omarchy-setup zen <<<"
 ZEN_PREF_START = "// >>> omarchy-setup zen >>>"
 ZEN_PREF_END = "// <<< omarchy-setup zen <<<"
+VSCODE_START = "// >>> omarchy-setup universal clipboard >>>"
+VSCODE_END = "// <<< omarchy-setup universal clipboard <<<"
 MAIL_BINDING_START = "-- >>> omarchy-setup mail"
 MAIL_BINDING_END = "-- <<< omarchy-setup mail"
+MODULES_BLOCK_START = "# >>> omarchy-setup environment-modules >>>"
+MODULES_BLOCK_END = "# <<< omarchy-setup environment-modules <<<"
 
 
 def _shell_quote(value: Path) -> str:
@@ -899,6 +1088,82 @@ def _without_marked_block(contents: str, start: str, end: str) -> str:
     return (contents[:start_at].rstrip() + "\n\n" + contents[end_at:].lstrip()).rstrip() + "\n"
 
 
+def _install_environment_modules_config(paths: ProgramPaths, run) -> None:
+    if not paths.modules_init.is_file():
+        raise ProgramError(
+            f"Environment Modules initialization script is missing: {paths.modules_init}"
+        )
+
+    uid, gid = os.getuid(), os.getgid()
+    targets = (paths.opt_root / "modules", paths.opt_root / "programs")
+    missing = []
+    for target in targets:
+        if target.is_symlink() or (target.exists() and not target.is_dir()):
+            raise ProgramError(f"refusing to replace non-directory path: {target}")
+        if target.exists() and target.stat().st_uid != uid:
+            raise ProgramError(f"refusing to take ownership of existing directory: {target}")
+        if not target.exists():
+            missing.append(target)
+    if missing:
+        run(
+            (
+                "sudo", "install", "-d", "-m", "0755",
+                "-o", str(uid), "-g", str(gid), "--",
+                *(str(target) for target in missing),
+            ),
+            capture=False,
+        )
+    for target in targets:
+        if not target.is_dir() or target.stat().st_uid != uid:
+            raise ProgramError(f"managed directory could not be verified: {target}")
+
+    try:
+        contents = paths.shell_rc.read_text() if paths.shell_rc.exists() else ""
+        if (
+            contents.count(MODULES_BLOCK_START) > 1
+            or contents.count(MODULES_BLOCK_START) != contents.count(MODULES_BLOCK_END)
+        ):
+            raise ProgramError(f"malformed managed Modules block in {paths.shell_rc}")
+        contents = _without_marked_block(
+            contents, MODULES_BLOCK_START, MODULES_BLOCK_END
+        )
+        block = (
+            f"{MODULES_BLOCK_START}\n"
+            "# Initialize after Omarchy/mise; loaded modules intentionally take session priority.\n"
+            "if ! type module >/dev/null 2>&1; then\n"
+            f"  source {_shell_quote(paths.modules_init)}\n"
+            "fi\n"
+            f"module use {_shell_quote(targets[0])}\n"
+            f"{MODULES_BLOCK_END}\n"
+        )
+        paths.shell_rc.write_text(
+            contents.rstrip() + "\n\n" + block if contents.strip() else block
+        )
+        updated = paths.shell_rc.read_text()
+    except OSError as error:
+        raise ProgramError(
+            f"could not configure Environment Modules in {paths.shell_rc}: {error}"
+        ) from error
+    if updated.count(MODULES_BLOCK_START) != 1 or updated.count(MODULES_BLOCK_END) != 1:
+        raise ProgramError("Environment Modules shell configuration could not be verified")
+
+
+def _remove_environment_modules_config(paths: ProgramPaths) -> None:
+    if not paths.shell_rc.exists():
+        return
+    try:
+        contents = paths.shell_rc.read_text()
+        updated = _without_marked_block(
+            contents, MODULES_BLOCK_START, MODULES_BLOCK_END
+        )
+        if updated != contents:
+            paths.shell_rc.write_text(updated)
+    except OSError as error:
+        raise ProgramError(
+            f"could not remove Environment Modules from {paths.shell_rc}: {error}"
+        ) from error
+
+
 def _install_zen_binding(paths: ProgramPaths) -> None:
     target = _zen_bindings_path(paths)
     try:
@@ -966,6 +1231,57 @@ def _remove_zen_profile_config(paths: ProgramPaths) -> None:
         raise ProgramError(f"could not remove Zen profile configuration from {target}: {error}") from error
 
 
+def _vscode_keybindings_path(paths: ProgramPaths) -> Path:
+    config_home = paths.config_home or paths.shell_rc.parent / ".config"
+    return config_home / "Code" / "User" / "keybindings.json"
+
+
+def _install_vscode_clipboard_bindings(paths: ProgramPaths) -> None:
+    target = _vscode_keybindings_path(paths)
+    block = f'''  {VSCODE_START}
+  {{
+    "key": "ctrl+c",
+    "command": "workbench.action.terminal.copySelection",
+    "when": "terminalFocus && terminalTextSelected"
+  }},
+  {{
+    "key": "ctrl+v",
+    "command": "workbench.action.terminal.paste",
+    "when": "terminalFocus"
+  }},
+  {VSCODE_END}'''
+    try:
+        contents = target.read_text() if target.exists() else "[\n]\n"
+        if contents.count(VSCODE_START) != contents.count(VSCODE_END):
+            raise ProgramError("incomplete managed VS Code clipboard block")
+        if VSCODE_START in contents:
+            begin = contents.index(VSCODE_START)
+            finish = contents.index(VSCODE_END, begin) + len(VSCODE_END)
+            updated = contents[:begin] + block.lstrip() + contents[finish:]
+        else:
+            opening, closing = contents.find("["), contents.rfind("]")
+            if opening < 0 or closing < opening:
+                raise ProgramError("VS Code keybindings must contain a JSON array")
+            updated = contents[: opening + 1] + "\n" + block + contents[opening + 1 :]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(updated)
+    except OSError as error:
+        raise ProgramError(f"could not configure VS Code keybindings in {target}: {error}") from error
+
+
+def _remove_vscode_clipboard_bindings(paths: ProgramPaths) -> None:
+    target = _vscode_keybindings_path(paths)
+    if not target.exists():
+        return
+    try:
+        contents = target.read_text()
+        updated = _without_marked_block(contents, VSCODE_START, VSCODE_END)
+        if updated != contents:
+            target.write_text(updated)
+    except OSError as error:
+        raise ProgramError(f"could not remove VS Code keybindings from {target}: {error}") from error
+
+
 def _install_thunderbird_binding(paths: ProgramPaths) -> None:
     target = _zen_bindings_path(paths)
     try:
@@ -1005,6 +1321,30 @@ def _confirm(stdin: TextIO, stdout: TextIO) -> bool:
     return stdin.readline().strip().lower() in {"y", "yes"}
 
 
+def _configure_latex_editor(paths: ProgramPaths) -> None:
+    target = (paths.config_home or paths.shell_rc.parent / ".config") / "nvim/lua/config/options.lua"
+    contents = target.read_text() if target.exists() else ""
+    desired = 'vim.g.vimtex_view_method = "zathura"'
+    lines = contents.splitlines()
+    assignments = [i for i, line in enumerate(lines) if re.match(r"^\s*vim\.g\.vimtex_view_method\s*=", line)]
+    if len(assignments) > 1:
+        raise ProgramError(f"multiple VimTeX viewer assignments in {target}; resolve them first")
+    if assignments:
+        lines[assignments[0]] = desired
+        updated = "\n".join(lines) + "\n"
+    else:
+        updated = contents + ("\n" if contents and not contents.endswith("\n") else "") + desired + "\n"
+    if updated == contents:
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    backup = target.with_name(target.name + ".omarchy-setup.bak")
+    if target.exists() and not backup.exists():
+        shutil.copy2(target, backup)
+    target.write_text(updated)
+    if desired not in target.read_text().splitlines():
+        raise ProgramError(f"VimTeX viewer configuration could not be verified: {target}")
+
+
 def run_install(
     selection: str,
     *,
@@ -1019,7 +1359,10 @@ def run_install(
     stdout: TextIO,
     progress: bool = True,
     install_only: bool = False,
+    extra_conf: bool = False,
 ) -> int:
+    if extra_conf and install_only:
+        raise ProgramError("--extra-conf cannot be combined with --install-only")
     programs = resolve_programs(selection)
     display = ProgressDisplay(
         stdout, enabled=progress, quiet=quiet, total=len(programs) + 3
@@ -1035,6 +1378,8 @@ def run_install(
         for program in programs:
             state = "already installed" if installed[program.name] else "install"
             actions = [state]
+            if extra_conf and program.name == "latex":
+                actions.append("set Neovim VimTeX viewer to Zathura (back up existing options)")
             if set_defaults and not install_only and program.default_command is not None:
                 actions.append("set default")
             if login and not install_only and program.login_command is not None:
@@ -1052,9 +1397,10 @@ def run_install(
         return 0
 
     has_configuration = not install_only and any(
-        program.kind in {"zen", "thunderbird", "proton-vpn"} for program in programs
+        program.kind in {"zen", "vscode", "thunderbird", "proton-vpn", "environment-modules", "ovito"}
+        for program in programs
     )
-    has_actions = bool(missing) or has_configuration or (
+    has_actions = bool(missing) or has_configuration or (extra_conf and any(p.name == "latex" for p in programs)) or (
         not install_only and (login or set_defaults)
     )
     if has_actions and not assume_yes and not _confirm(stdin, stdout):
@@ -1078,6 +1424,8 @@ def run_install(
             backend.configure(program, paths)
         if not backend.is_installed(program, paths):
             raise ProgramError(f"{program.label} installation could not be verified")
+        if extra_conf and program.name == "latex":
+            _configure_latex_editor(paths)
 
         if set_defaults and not install_only and program.default_command is not None:
             backend.set_default(program)

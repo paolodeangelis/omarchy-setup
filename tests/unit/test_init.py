@@ -57,10 +57,13 @@ class InitTests(unittest.TestCase):
         (repo / "omarchy-setup").write_text("#!/bin/sh\n")
         (repo / "completions").mkdir()
         (repo / "completions" / "omarchy-setup").write_text("complete -F _omarchy_setup omarchy-setup\n")
+        bashrc = root / ".bashrc"
+        bashrc.write_text('source "$OMARCHY_PATH/default/bash/rc"\n')
         self.paths = InitPaths(
             repo_root=repo,
             state_root=root / "state" / "omarchy-setup",
             bin_dir=root / "bin",
+            shell_rc=bashrc,
         )
 
     def execute(self, backend: FakeBackend, *, dry_run: bool = False) -> tuple[int, str]:
@@ -87,6 +90,7 @@ class InitTests(unittest.TestCase):
         self.assertTrue(self.paths.environment.is_dir())
         self.assertEqual(self.paths.launcher.resolve(), self.paths.source_launcher.resolve())
         self.assertEqual(self.paths.completion.resolve(), self.paths.source_completion.resolve())
+        self.assertIn("omarchy-!(setup)", self.paths.bashrc.read_text())
         self.assertIn("Ready. Run:", output)
 
     def test_second_init_is_idempotent(self) -> None:
@@ -99,6 +103,26 @@ class InitTests(unittest.TestCase):
         self.assertEqual(backend.uv_installs, 1)
         self.assertEqual(backend.environment_builds, 1)
         self.assertIn("already initialized", output)
+        self.assertEqual(
+            self.paths.bashrc.read_text().count("# >>> omarchy-setup command completion >>>"),
+            1,
+        )
+
+    def test_repairs_only_managed_shell_completion_block(self) -> None:
+        backend = FakeBackend()
+        self.execute(backend)
+        original = self.paths.bashrc.read_text()
+        self.paths.bashrc.write_text(original.replace("omarchy-!(setup)", "omarchy-*"))
+
+        result, _ = self.execute(backend)
+
+        self.assertEqual(result, 0)
+        self.assertEqual(backend.environment_builds, 1)
+        self.assertIn("omarchy-!(setup)", self.paths.bashrc.read_text())
+        self.assertEqual(
+            self.paths.bashrc.read_text().count("# >>> omarchy-setup command completion >>>"),
+            1,
+        )
 
     def test_dry_run_writes_nothing(self) -> None:
         backend = FakeBackend()

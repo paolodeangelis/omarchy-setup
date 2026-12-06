@@ -31,7 +31,7 @@ _omarchy_setup() {
             init) word="--help --yes --dry-run --quiet --no-progress" ;;
             deblob) word="--help --yes --dry-run --quiet --no-progress" ;;
             doctor) word="--help --ui" ;;
-            install) word="--help --install-only --yes --login --default --dry-run --quiet --no-progress" ;;
+            install) word="--help --install-only --extra-conf --yes --login --default --dry-run --quiet --no-progress" ;;
             uninstall) word="--help --yes --dry-run --quiet --no-progress" ;;
             upgrade) word="--help --yes --check --source" ;;
             plugin) word="--help --yes --dry-run --no-progress" ;;

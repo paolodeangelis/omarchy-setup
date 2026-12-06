@@ -83,7 +83,6 @@ class DotfilesPaths:
     def office_font_alias_source(self) -> Path:
         return self.repo_root / "dotfiles" / "fontconfig" / "99-omarchy-setup-office-fonts.conf"
 
-
 class Backend(Protocol):
     def check(self, paths: DotfilesPaths) -> None: ...
     def install_plugins(self, paths: DotfilesPaths) -> None: ...
@@ -226,7 +225,7 @@ def run_dotfiles(
         display.stage(4, "Dry run complete; no dotfiles changed")
         return 0
     if not assume_yes:
-        print("Install tmux persistence and change close-window to Super+Q? [y/N] ", end="", file=stdout, flush=True)
+        print("Apply managed tmux, Hyprland, shell, and font settings? [y/N] ", end="", file=stdout, flush=True)
         if stdin.readline().strip().lower() not in {"y", "yes"}:
             print("Cancelled. No dotfiles changed.", file=stdout)
             return 0
@@ -236,5 +235,5 @@ def run_dotfiles(
     backend.apply(paths)
     display.stage(4, "Verifying managed dotfiles")
     backend.verify(paths)
-    print("Dotfiles applied. New tmux servers restore the last saved layout.", file=stdout)
+    print("Dotfiles applied. Tmux persistence and managed system settings are ready.", file=stdout)
     return 0
