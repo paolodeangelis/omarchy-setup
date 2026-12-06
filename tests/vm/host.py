@@ -102,6 +102,8 @@ def adapt_harness(text, upgrade, ovmf_code=None, ovmf_vars=None, image_command="
     press ret
   fi
   wait_for_screen "look right" 60''')
+    # 4.6 binds Apps through structured IPC rather than a shell command.
+    text = text.replace("grep -q 'omarchy.dock apps'", "grep -Eq 'omarchy[.]dock[ .]apps'")
     # The Apps grid can render just after the upstream 15-second layer probe.
     text = replace_once(text,
         'wait_for_guest_state "$name shortcut opens" 15 guest_layer_present',

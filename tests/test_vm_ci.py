@@ -313,6 +313,9 @@ ssh_guest "tar -cf - /tmp/omarchy-acceptance"
             self.assertIn('... waiting for SSH (${waited}/${timeout}s)', adapted)
             self.assertIn('wait_for_screen_any "digits, and dashes" "look right" 60', adapted)
             self.assertIn('shortcut opens" 30 guest_layer_present', adapted)
+            for binding, expected in (("omarchy.dock apps", 0), ('{ ipc = "omarchy.dock.apps" }', 0), ('{ menu = "apps" }', 1)):
+                result = subprocess.run(["grep", "-Eq", "omarchy[.]dock[ .]apps"], input=binding, text=True)
+                self.assertEqual(result.returncode, expected)
             self.assertIn('capture_console "success-shortcut-$name"\n\n  sleep 1\n  press esc', adapted)
             self.assertIn('tesseract "$RUN_DIR/.apps-grid.ppm" - --psm 4', adapted)
             probe = adapted.split('guest_layer_present() {', 1)[1].split("\n}", 1)[0]

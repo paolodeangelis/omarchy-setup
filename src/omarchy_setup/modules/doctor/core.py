@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, TextIO
@@ -14,6 +15,17 @@ class DoctorError(RuntimeError):
 
 
 Runner = Callable[[tuple[str, ...], dict[str, str] | None], tuple[int, str]]
+
+
+def _ping(runner: Runner, command: tuple[str, ...], environment: dict[str, str]) -> tuple[int, str]:
+    # Read-only probes may time out while the newly started shell loads plugins.
+    for attempt in range(3):
+        code, detail = runner(command, environment)
+        if code == 0 or detail != "omarchy-shell is not responding" or attempt == 2:
+            return code, detail
+        time.sleep(0.3)
+    raise AssertionError("unreachable")
+
 MENU_ROUTES = ("root", "apps", "capture", "toggle", "hardware", "background", "theme", "system", "setup", "style", "share", "reminder")
 SHELL_ERROR_PATTERN = re.compile(
     r"ReferenceError|TypeError|Cannot assign|Unable to assign|is not a type|Failed to load|segfault|crash|fatal",
@@ -108,11 +120,11 @@ def collect_checks(*, runner: Runner = _default_runner, home: Path | None = None
         environment = os.environ.copy()
         environment["OMARCHY_PATH"] = str(shell_root)
         environment["QML2_IMPORT_PATH"] = str(shell_root / "shell")
-        code, detail = runner(("omarchy-shell", "shell", "ping"), environment)
+        code, detail = _ping(runner, ("omarchy-shell", "shell", "ping"), environment)
         checks.append(Check("shell IPC", code == 0, detail or "ok"))
-        code, detail = runner(("omarchy-shell", "shell", "call", "omarchy.menu", "ping", "{}"), environment)
+        code, detail = _ping(runner, ("omarchy-shell", "shell", "call", "omarchy.menu", "ping", "{}"), environment)
         checks.append(Check("menu IPC", code == 0 and detail.endswith("ok"), detail or "unavailable"))
-        code, detail = runner(("omarchy-shell", "osd", "ping"), environment)
+        code, detail = _ping(runner, ("omarchy-shell", "osd", "ping"), environment)
         checks.append(Check("OSD IPC", code == 0 and detail.endswith("ok"), detail or "unavailable"))
         if expected and Path(expected) != shell_root:
             # A terminal opened before a theme switch keeps its old export;

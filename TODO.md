@@ -133,6 +133,7 @@ These audit findings are not authorization to change the accepted desktop. Repro
 - [ ] Validate removal policy in Omarchy VMs
 
 ## Testing / CI
+- [ ] Validate follow-up to `47711235245`: pinned VM passed; fresh 4.6 completed theme rendering/restoration/idempotency but failed stock Apps detection (4.6 structured `omarchy.dock.apps` binding was mistaken for legacy menu) and one startup OSD ping timeout followed by successful OSD rendering. Detect both binding forms and retry only read-only ping timeouts, bounded to three attempts. 195 local tests pass; fresh VM confirmation pending. Upgrade and WinApps were still running when inspected; preserve their evidence before pushing (push cancels the current run).
 - [ ] Finish run `47705234925` diagnosis before another dispatch: pinned and upgrade utility acceptance passed, but the harness adapter's `guest_layer_present` returned success when absent (confirmed closed-menu screenshot). Fixed explicit false return and added executable regression. Fresh 4.6 additionally misclassified ANSI-colored `INFO: Crash handling disabled`; normalized SGR before classification with regression. Fresh-only root IPC timeout remains unexplained despite menu/OSD success; investigate readiness/transport before claiming compatibility. Artifacts: `/tmp/omarchy-run-47705234925-all`.
 - [x] Unit-test framework
 - [x] Integration tests

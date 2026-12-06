@@ -1,12 +1,26 @@
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 
-from omarchy_setup.modules.doctor.core import active_shell_pid, collect_checks, shell_log_findings
+from omarchy_setup.modules.doctor.core import _ping, active_shell_pid, collect_checks, shell_log_findings
 
 
 class DoctorTests(unittest.TestCase):
+    @patch("omarchy_setup.modules.doctor.core.time.sleep")
+    def test_read_only_ping_retries_timeout_but_preserves_failure(self, sleep):
+        timeout = (1, "omarchy-shell is not responding")
+        command = ("omarchy-shell", "osd", "ping")
+        runner = Mock(side_effect=[timeout, (0, "ok")])
+        self.assertEqual(_ping(runner, command, {}), (0, "ok"))
+        self.assertEqual(runner.call_count, 2)
+        runner = Mock(return_value=timeout)
+        self.assertEqual(_ping(runner, command, {}), timeout)
+        self.assertEqual(runner.call_count, 3)
+        runner = Mock(return_value=(1, "Target not found."))
+        self.assertEqual(_ping(runner, command, {}), (1, "Target not found."))
+        self.assertEqual(runner.call_count, 1)
+
     def test_colored_logs_preserve_real_errors(self):
         errors, known = shell_log_findings(
             "\x1b[32m  INFO\x1b[0m: Crash handling disabled.\n"
