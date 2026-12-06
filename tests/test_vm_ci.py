@@ -415,13 +415,21 @@ guest_layer_present() {
             "file:///usr/share/omarchy/shell/plugins/panels/network/Panel.qml[12:-1]: "
             "TypeError: Cannot read property 'foreground' of null"
         )
+        plugin_error = (
+            "qs:///home/omarchy/.config/omarchy/plugins/demo/Panel.qml[12:-1]: "
+            "TypeError: Property 'open' is not a function"
+        )
+        self.assertEqual(desktop.validate_log(plugin_error), [plugin_error])
 
     def test_desktop_log_reads_current_boot_not_script_start_time(self):
         desktop = module("desktop")
-        with patch.object(desktop, "run", return_value="Shell configuration loaded") as run:
+        listing = "Instance test:\n  Process ID: 42\n  Config path: /active/shell/shell.qml\n"
+        with patch.object(desktop, "run", side_effect=(listing, "Shell configuration loaded")) as run, \
+                patch.dict(os.environ, {"OMARCHY_PATH": "/active"}):
             self.assertEqual(desktop.current_boot_shell_log(), "Shell configuration loaded")
-        run.assert_called_once_with(
-            "journalctl", "--user", "-b", "-t", "omarchy-shell", "--no-pager", "-o", "cat"
+        self.assertEqual(
+            run.call_args_list[-1].args,
+            ("journalctl", "--user", "-b", "-t", "omarchy-shell", "--no-pager", "-o", "cat", "_PID=42"),
         )
 
     def test_desktop_ocr_matching_ignores_capitalization_only(self):

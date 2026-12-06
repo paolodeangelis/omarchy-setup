@@ -65,9 +65,20 @@ def _default_runner(command: tuple[str, ...], environment: dict[str, str] | None
     return result.returncode, (result.stdout or result.stderr).strip()
 
 
-def _active_shell_path(output: str) -> Path | None:
+def _active_shell_path(output: str, expected: str | None = None) -> Path | None:
     matches = re.findall(r"^\s*Config path:\s*(.+?)/shell/shell\.qml\s*$", output, re.MULTILINE)
+    if expected and expected in matches:
+        return Path(expected)
     return Path(matches[-1]) if matches else None
+
+
+def active_shell_pid(output: str, shell_root: Path) -> str | None:
+    blocks = re.split(r"(?=^Instance )", output, flags=re.MULTILINE)
+    expected = f"Config path: {shell_root}/shell/shell.qml"
+    for block in blocks:
+        if expected in block and (match := re.search(r"^\s*Process ID:\s*(\d+)\s*$", block, re.MULTILINE)):
+            return match.group(1)
+    return None
 
 
 def shell_log_findings(log: str) -> tuple[list[str], list[str]]:
@@ -88,7 +99,7 @@ def collect_checks(*, runner: Runner = _default_runner, home: Path | None = None
     checks: list[Check] = []
     expected = os.environ.get("OMARCHY_PATH")
     code, listing = runner(("quickshell", "list", "--all"), None)
-    active = _active_shell_path(listing) if code == 0 else None
+    active = _active_shell_path(listing, expected) if code == 0 else None
     checks.append(Check("shell process", active is not None, str(active or listing or "not running")))
 
     if active is not None:
@@ -130,7 +141,11 @@ def collect_checks(*, runner: Runner = _default_runner, home: Path | None = None
     for command in ("omarchy-menu", "omarchy-osd", "omarchy-audio-output-volume"):
         checks.append(Check(command, shutil.which(command) is not None, shutil.which(command) or "not found"))
 
-    code, log = runner(("journalctl", "--user", "-t", "omarchy-shell", "--since", "15 minutes ago", "--no-pager"), None)
+    pid = active_shell_pid(listing, active) if active else None
+    if pid:
+        code, log = runner(("journalctl", "--user", "-t", "omarchy-shell", "--no-pager", f"_PID={pid}"), None)
+    else:
+        code, log = 1, ""
     errors, known_stock = shell_log_findings(log) if code == 0 else ([], [])
     detail = f"{len(errors)} suspicious line(s)"
     if known_stock:
@@ -144,7 +159,7 @@ def run_doctor(*, quiet: bool = False, ui: bool = False, stdout: TextIO | None =
     checks = collect_checks(runner=runner)
     if ui:
         active_listing = runner(("quickshell", "list", "--all"), None)[1]
-        active = _active_shell_path(active_listing)
+        active = _active_shell_path(active_listing, os.environ.get("OMARCHY_PATH"))
         if active:
             environment = os.environ.copy()
             environment["OMARCHY_PATH"] = str(active)

@@ -438,7 +438,13 @@ def _reconcile_one(
         directory = paths.installed_root / plugin.id
         manifest = directory / "manifest.json"
         if not manifest.is_file():
-            backend.install(plugin)
+            try:
+                backend.install(plugin)
+            except PluginError:
+                # The live shell can discover a freshly cloned plugin before
+                # plugin-add finishes and then report its ID as already used.
+                if not manifest.is_file():
+                    raise
         _manifest_id(manifest, plugin.id)
         backend.validate(directory)
     backend.enable(plugin)

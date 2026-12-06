@@ -10,6 +10,17 @@ def cell(value):
     return str(value).replace("|", "\\|").replace("\n", " ").replace("\r", " ").replace("<", "&lt;").replace(">", "&gt;")
 
 
+def acceptance_failed(root):
+    for path in root.rglob("results-*.jsonl"):
+        for line in path.read_text().splitlines():
+            try:
+                if line.strip() and json.loads(line).get("status") != "PASS":
+                    return True
+            except (ValueError, AttributeError):
+                return True
+    return False
+
+
 def render(root, environment):
     lines = ["# Omarchy compatibility results", "",
              f"Baseline: **{cell(environment.get('BASELINE', 'unresolved'))}** · "
@@ -100,6 +111,9 @@ def render(root, environment):
 
 
 if __name__ == "__main__":
-    output = render(Path(sys.argv[1]), os.environ)
+    root = Path(sys.argv[1])
+    output = render(root, os.environ)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as stream:
         stream.write(output)
+    if acceptance_failed(root):
+        raise SystemExit(1)

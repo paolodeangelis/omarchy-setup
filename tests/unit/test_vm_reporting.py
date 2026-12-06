@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 import unittest
 
-from tests.vm.report import render
+from tests.vm.report import acceptance_failed, render
 from tests.vm.update import adapt_update
 
 
@@ -102,6 +102,7 @@ class ReportTests(unittest.TestCase):
 
             self.assertIn('Moving third-party plugin failures: 1', report)
             self.assertNotIn('Core utility/system failures:', report)
+            self.assertTrue(acceptance_failed(root))
 
     def test_report_surfaces_exact_runtime_error(self):
         with tempfile.TemporaryDirectory() as directory:

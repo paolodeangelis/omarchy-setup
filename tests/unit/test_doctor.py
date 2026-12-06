@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from omarchy_setup.modules.doctor.core import collect_checks, shell_log_findings
+from omarchy_setup.modules.doctor.core import active_shell_pid, collect_checks, shell_log_findings
 
 
 class DoctorTests(unittest.TestCase):
@@ -84,8 +84,8 @@ class DoctorTests(unittest.TestCase):
             def runner(command, environment=None):
                 calls.append((command, environment))
                 if command == ("quickshell", "list", "--all"):
-                    return 0, "Config path: /tmp/omarchy/shell/shell.qml"
-                if command == ("journalctl", "--user", "-t", "omarchy-shell", "--since", "15 minutes ago", "--no-pager"):
+                    return 0, "Instance 1\n  Process ID: 42\n  Config path: /tmp/omarchy/shell/shell.qml"
+                if command == ("journalctl", "--user", "-t", "omarchy-shell", "--no-pager", "_PID=42"):
                     return 0, "normal startup"
                 if command[:2] == ("omarchy-shell", "shell"):
                     return 0, "ok"
@@ -104,6 +104,15 @@ class DoctorTests(unittest.TestCase):
             self.assertEqual(by_name["system menu binding"].detail, str(bindings / "utilities.lua"))
             self.assertEqual(by_name["media bindings"].detail, str(bindings / "media.lua"))
             self.assertEqual(calls[1][1]["OMARCHY_PATH"], "/tmp/omarchy")
+            self.assertTrue(by_name["recent shell log"].ok)
+
+    def test_active_shell_pid_matches_the_requested_shell_instance(self) -> None:
+        listing = (
+            "Instance old\n  Process ID: 11\n  Config path: /tmp/old/shell/shell.qml\n"
+            "Instance live\n  Process ID: 42\n  Config path: /tmp/live/shell/shell.qml\n"
+        )
+
+        self.assertEqual(active_shell_pid(listing, Path("/tmp/live")), "42")
 
 
 if __name__ == "__main__":

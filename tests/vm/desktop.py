@@ -6,7 +6,7 @@ import subprocess
 import sys
 import time
 
-from omarchy_setup.modules.doctor.core import shell_log_findings
+from omarchy_setup.modules.doctor.core import active_shell_pid, shell_log_findings
 
 
 def run(*args):
@@ -18,12 +18,23 @@ def validate_log(log):
     if not lines:
         raise RuntimeError("shell log unavailable: cannot establish runtime health")
     suspicious, _known_stock = shell_log_findings(log)
-    if suspicious:
+    plugin_errors = [
+        line for line in suspicious
+        if "/.config/omarchy/plugins/" in line or "/shell/plugins/agents/" in line
+    ]
+    core_errors = [line for line in suspicious if line not in plugin_errors]
+    if core_errors:
         raise RuntimeError("shell runtime errors detected; inspect shell-runtime.log")
+    return plugin_errors
 
 
 def current_boot_shell_log():
-    return run("journalctl", "--user", "-b", "-t", "omarchy-shell", "--no-pager", "-o", "cat")
+    listing = run("quickshell", "list", "--all")
+    root = Path(__import__("os").environ["OMARCHY_PATH"])
+    pid = active_shell_pid(listing, root)
+    if not pid:
+        raise RuntimeError("active Omarchy shell PID unavailable")
+    return run("journalctl", "--user", "-b", "-t", "omarchy-shell", "--no-pager", "-o", "cat", f"_PID={pid}")
 
 
 def capture_compositor_state(output, label):
@@ -122,8 +133,6 @@ def main():
             plugin_results.append({"plugin": plugin, "status": "PASS", "error": ""})
         except Exception as error:
             plugin_results.append({"plugin": plugin, "status": "FAIL", "error": str(error)})
-    (output / "plugin-results.json").write_text(json.dumps(plugin_results, indent=2))
-
     try:
         run("omarchy-menu", "summon", "system")
         time.sleep(2)
@@ -146,7 +155,10 @@ def main():
         raise RuntimeError("OSD command failed")
     log = current_boot_shell_log()
     (output / "shell-runtime.log").write_text(log)
-    validate_log(log)
+    for error in validate_log(log):
+        owner = "omarchy.agents" if "/shell/plugins/agents/" in error else error.split("/.config/omarchy/plugins/", 1)[1].split("/", 1)[0]
+        plugin_results.append({"plugin": owner, "status": "FAIL", "error": error})
+    (output / "plugin-results.json").write_text(json.dumps(plugin_results, indent=2))
 
 
 if __name__ == "__main__":

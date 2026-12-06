@@ -306,6 +306,26 @@ class ThemeTests(unittest.TestCase):
             check=False,
         )
 
+    def test_exact_46_panel_uses_runtime_validation_when_stock_fails_qmllint(self) -> None:
+        shell = self.paths.state_root / "overlay-shell"
+        (shell / "Ui").mkdir(parents=True)
+        (shell / "services").mkdir()
+        (shell / "Caelestia/Blobs").mkdir(parents=True)
+        panel = shell / "Ui/KeyboardPanel.qml"
+        panel.write_text("audited 4.6 adaptation")
+        (shell / "services/ArtworkInfo.qml").write_text("QtObject {}")
+        (shell / "Caelestia/Blobs/libcaelestia-blobsplugin.so").write_bytes(b"plugin")
+        digest = __import__("hashlib").sha256(panel.read_bytes()).hexdigest()
+
+        with patch("omarchy_setup.modules.theme.core.OMARCHY_46_ADAPTED_KEYBOARD_PANEL_SHA256", digest), patch(
+            "omarchy_setup.modules.theme.core._run", return_value=""
+        ) as run:
+            OmarchyThemeBackend().validate_overlay(shell)
+
+        commands = [call.args[0] for call in run.call_args_list]
+        self.assertFalse(any(str(panel) in command for command in commands))
+        self.assertTrue(any("ArtworkInfo.qml" in " ".join(command) for command in commands))
+
     def test_shell_shutdown_waits_until_the_old_instance_exits(self) -> None:
         root = Path("/tmp/old-omarchy")
         running = subprocess.CompletedProcess((), 0, stdout=(

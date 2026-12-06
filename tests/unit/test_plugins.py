@@ -17,6 +17,7 @@ from omarchy_setup.modules.plugins.core import (
     format_plugin_status,
     load_plugins,
     run_plugins,
+    _reconcile_one,
 )
 
 
@@ -100,6 +101,21 @@ class PluginTests(unittest.TestCase):
                 self.backend.install(plugin)
         self.backend.calls.clear()
         return plugins
+
+    def test_install_race_accepts_only_the_requested_manifest(self) -> None:
+        plugin = next(p for p in load_plugins(self.paths.config) if p.id == "aabulkhairov.battery-insights")
+
+        def discovered_while_installing(_plugin):
+            directory = self.paths.installed_root / plugin.id
+            directory.mkdir(parents=True)
+            directory.joinpath("manifest.json").write_text(json.dumps({"id": plugin.id}))
+            raise PluginError("plugin id is already used")
+
+        self.backend.install = discovered_while_installing
+        _reconcile_one(self.paths, self.backend, plugin)
+
+        self.assertIn(("validate", plugin.id), self.backend.calls)
+        self.assertIn(("enable", plugin.id, plugin.section, plugin.after), self.backend.calls)
 
     def test_registry_controls_replacements_and_final_positions(self) -> None:
         plugins = {plugin.id: plugin for plugin in load_plugins(self.paths.config)}
