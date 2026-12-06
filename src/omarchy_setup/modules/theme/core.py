@@ -31,6 +31,7 @@ SUPPORTED_KEYBOARD_PANEL_SHA256 = {
 OMARCHY_45_KEYBOARD_PANEL_SHA256 = "e8e0779598c9aaec0fb084a98c60178ab4fcfee87664a41e30f8e481684c4af9"
 OMARCHY_46_KEYBOARD_PANEL_SHA256 = "083480613764e8342c254cfab8a4efd7e882b835e3b3717292b96e79989fda82"
 OMARCHY_46_ADAPTED_KEYBOARD_PANEL_SHA256 = "98eab9e6a905fff848b43828045fa71c7e4fa9b25b562083a11561029cd6c824"
+ARTWORK_INFO_SHA256 = "ead346992d4f085ff23ceec05dbac359474e04b0db4c59144e986058f036d9d1"
 SUPPORTED_PLUGIN_BAR_API_SHA256 = {
     "91964a42b92c58476a4f961df35148d4c94071344ef1a69eab1563d1496705a7",
     "182bed4f712c14f50adb78cea6e4d9634ec20d42c40d22fa5eb1d5e18f8f5675",
@@ -401,12 +402,19 @@ class OmarchyThemeBackend:
         qmllint = Path("/usr/lib/qt6/bin/qmllint")
         if not qmllint.is_file():
             raise ThemeError("Qt qmllint is unavailable")
-        # Qt 6.12 rejects Omarchy 4.6's untouched KeyboardPanel too; the exact
-        # audited adaptation is instead exercised by the live shell VM checks.
-        if _digest(keyboard_panel) != OMARCHY_46_ADAPTED_KEYBOARD_PANEL_SHA256:
+        # Qt 6.12.1 can reject QML that 6.12.0 and the live shell accept. Keep
+        # linting, but let only the exact reviewed files proceed to VM runtime validation.
+        try:
             _run((str(qmllint), "-I", str(overlay_shell), str(keyboard_panel)))
-        _run((str(qmllint), "-I", str(overlay_shell),
-              str(overlay_shell / "services" / "ArtworkInfo.qml")))
+        except ThemeError:
+            if _digest(keyboard_panel) != OMARCHY_46_ADAPTED_KEYBOARD_PANEL_SHA256:
+                raise
+        artwork = overlay_shell / "services" / "ArtworkInfo.qml"
+        try:
+            _run((str(qmllint), "-I", str(overlay_shell), str(artwork)))
+        except ThemeError:
+            if _digest(artwork) != ARTWORK_INFO_SHA256:
+                raise
         plugin = overlay_shell / "Caelestia" / "Blobs" / "libcaelestia-blobsplugin.so"
         dependencies = _run(("ldd", str(plugin)))
         if "not found" in dependencies:

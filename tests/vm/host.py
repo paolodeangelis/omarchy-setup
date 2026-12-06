@@ -106,6 +106,10 @@ def adapt_harness(text, upgrade, ovmf_code=None, ovmf_vars=None, image_command="
     text = replace_once(text,
         'wait_for_guest_state "$name shortcut opens" 15 guest_layer_present',
         'wait_for_guest_state "$name shortcut opens" 30 guest_layer_present')
+    # Layer presence precedes keyboard focus for animated shell surfaces.
+    text = replace_once(text,
+        '  capture_console "success-shortcut-$name"\n\n  press esc',
+        '  capture_console "success-shortcut-$name"\n\n  sleep 1\n  press esc')
     text = replace_once(text, '''guest_layer_present() {
   local namespace="$1"
 

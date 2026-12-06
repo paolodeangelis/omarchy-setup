@@ -319,12 +319,28 @@ class ThemeTests(unittest.TestCase):
 
         with patch("omarchy_setup.modules.theme.core.OMARCHY_46_ADAPTED_KEYBOARD_PANEL_SHA256", digest), patch.object(
             Path, "is_file", return_value=True
-        ), patch("omarchy_setup.modules.theme.core._run", return_value="") as run:
+        ), patch("omarchy_setup.modules.theme.core._run", side_effect=(ThemeError("Qt regression"), "", "")) as run:
             OmarchyThemeBackend().validate_overlay(shell)
 
         commands = [call.args[0] for call in run.call_args_list]
-        self.assertFalse(any(str(panel) in command for command in commands))
+        self.assertTrue(any(str(panel) in command for command in commands))
         self.assertTrue(any("ArtworkInfo.qml" in " ".join(command) for command in commands))
+
+    def test_exact_artwork_uses_runtime_validation_when_qmllint_regresses(self) -> None:
+        shell = self.paths.state_root / "overlay-shell"
+        (shell / "Ui").mkdir(parents=True)
+        (shell / "services").mkdir()
+        (shell / "Caelestia/Blobs").mkdir(parents=True)
+        (shell / "Ui/KeyboardPanel.qml").write_text("valid panel")
+        artwork = shell / "services/ArtworkInfo.qml"
+        artwork.write_text("audited artwork")
+        (shell / "Caelestia/Blobs/libcaelestia-blobsplugin.so").write_bytes(b"plugin")
+        digest = hashlib.sha256(artwork.read_bytes()).hexdigest()
+
+        with patch("omarchy_setup.modules.theme.core.ARTWORK_INFO_SHA256", digest), patch.object(
+            Path, "is_file", return_value=True
+        ), patch("omarchy_setup.modules.theme.core._run", side_effect=("", ThemeError("Qt regression"), "")):
+            OmarchyThemeBackend().validate_overlay(shell)
 
     def test_shell_shutdown_waits_until_the_old_instance_exits(self) -> None:
         root = Path("/tmp/old-omarchy")

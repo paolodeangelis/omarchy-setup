@@ -293,6 +293,9 @@ guest_layer_present() {
   if ! wait_for_guest_state "$name shortcut opens" 15 guest_layer_present "$namespace"; then
     return 1
   fi
+  capture_console "success-shortcut-$name"
+
+  press esc
   log "Collecting artifacts into $RUN_DIR"
 ssh_guest "tar -cf - /tmp/omarchy-acceptance"
 '''
@@ -310,6 +313,7 @@ ssh_guest "tar -cf - /tmp/omarchy-acceptance"
             self.assertIn('... waiting for SSH (${waited}/${timeout}s)', adapted)
             self.assertIn('wait_for_screen_any "digits, and dashes" "look right" 60', adapted)
             self.assertIn('shortcut opens" 30 guest_layer_present', adapted)
+            self.assertIn('capture_console "success-shortcut-$name"\n\n  sleep 1\n  press esc', adapted)
             self.assertIn('tesseract "$RUN_DIR/.apps-grid.ppm" - --psm 4', adapted)
 
     def test_harness_browser_smoke_uses_configured_browser(self):
@@ -381,6 +385,9 @@ guest_layer_present() {
   if ! wait_for_guest_state "$name shortcut opens" 15 guest_layer_present "$namespace"; then
     return 1
   fi
+  capture_console "success-shortcut-$name"
+
+  press esc
   log "Collecting artifacts into $RUN_DIR"
 '''
         adapted = self.host.adapt_harness(
