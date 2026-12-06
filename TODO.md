@@ -133,6 +133,7 @@ These audit findings are not authorization to change the accepted desktop. Repro
 - [ ] Validate removal policy in Omarchy VMs
 
 ## Testing / CI
+- [ ] Finish run `47705234925` diagnosis before another dispatch: pinned and upgrade utility acceptance passed, but the harness adapter's `guest_layer_present` returned success when absent (confirmed closed-menu screenshot). Fixed explicit false return and added executable regression. Fresh 4.6 additionally misclassified ANSI-colored `INFO: Crash handling disabled`; normalized SGR before classification with regression. Fresh-only root IPC timeout remains unexplained despite menu/OSD success; investigate readiness/transport before claiming compatibility. Artifacts: `/tmp/omarchy-run-47705234925-all`.
 - [x] Unit-test framework
 - [x] Integration tests
 - [x] GitHub Actions basic CI

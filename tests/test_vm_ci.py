@@ -315,6 +315,13 @@ ssh_guest "tar -cf - /tmp/omarchy-acceptance"
             self.assertIn('shortcut opens" 30 guest_layer_present', adapted)
             self.assertIn('capture_console "success-shortcut-$name"\n\n  sleep 1\n  press esc', adapted)
             self.assertIn('tesseract "$RUN_DIR/.apps-grid.ppm" - --psm 4', adapted)
+            probe = adapted.split('guest_layer_present() {', 1)[1].split("\n}", 1)[0]
+            for present in (False, True):
+                script = ('ssh_session() { return ' + ('0' if present else '1') + '; }\n'
+                          + 'guest_layer_present() {' + probe + '\n}\n'
+                          + 'guest_layer_present omarchy-menu')
+                result = subprocess.run(["bash", "-c", script], check=False)
+                self.assertEqual(result.returncode, 0 if present else 1)
 
     def test_harness_browser_smoke_uses_configured_browser(self):
         source = '''ssh_session "setsid -f google-chrome-stable --new-window about:blank >/dev/null 2>&1"

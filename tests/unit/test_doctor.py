@@ -7,6 +7,14 @@ from omarchy_setup.modules.doctor.core import active_shell_pid, collect_checks, 
 
 
 class DoctorTests(unittest.TestCase):
+    def test_colored_logs_preserve_real_errors(self):
+        errors, known = shell_log_findings(
+            "\x1b[32m  INFO\x1b[0m: Crash handling disabled.\n"
+            "\x1b[33m WARN\x1b[0m: TypeError: broken theme"
+        )
+        self.assertEqual(errors, [" WARN: TypeError: broken theme"])
+        self.assertEqual(known, ["  INFO: Crash handling disabled."])
+
     def test_shell_log_only_excepts_exact_known_panel_null_style_warnings(self) -> None:
         known = (
             "WARN file:///usr/share/omarchy/shell/plugins/panels/network/Panel.qml[12:-1]: "

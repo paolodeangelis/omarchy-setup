@@ -125,7 +125,9 @@ def adapt_harness(text, upgrade, ovmf_code=None, ovmf_vars=None, image_command="
   if [[ $namespace == omarchy-dock-apps ]]; then
     screendump "$RUN_DIR/.apps-grid.ppm"
     tesseract "$RUN_DIR/.apps-grid.ppm" - --psm 4 2>/dev/null | grep -qi "Search apps"
+    return $?
   fi
+  return 1
 }''')
     if "google-chrome-stable --new-window about:blank" in text:
         text = adapt_browser_smoke(text)

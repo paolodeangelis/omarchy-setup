@@ -85,6 +85,7 @@ def shell_log_findings(log: str) -> tuple[list[str], list[str]]:
     suspicious: list[str] = []
     known_stock: list[str] = []
     for line in log.splitlines():
+        line = re.sub(r"\x1b\[[0-9;]*m", "", line)
         if not SHELL_ERROR_PATTERN.search(line):
             continue
         if any(pattern.search(line) for pattern in KNOWN_PANEL_STARTUP_WARNINGS):
