@@ -94,6 +94,7 @@ jobs:
   version_baseline:
     name: Omarchy ${{ needs.release.outputs.baseline }}
     needs: [checks, release]
+    if: always() && needs.release.result == 'success'
     uses: ./.github/workflows/omarchy-system.yml
     with:
       mode: pinned
@@ -104,7 +105,10 @@ jobs:
     needs:
       - checks
       - release
-    if: needs.release.outputs.run_fresh_candidate == 'true'
+    if: >-
+      always() &&
+      needs.release.result == 'success' &&
+      needs.release.outputs.run_fresh_candidate == 'true'
     uses: ./.github/workflows/omarchy-system.yml
     with:
       mode: latest
@@ -116,7 +120,10 @@ jobs:
     needs:
       - checks
       - release
-    if: needs.release.outputs.run_upgrade_candidate == 'true'
+    if: >-
+      always() &&
+      needs.release.result == 'success' &&
+      needs.release.outputs.run_upgrade_candidate == 'true'
     uses: ./.github/workflows/omarchy-system.yml
     with:
       mode: upgrade

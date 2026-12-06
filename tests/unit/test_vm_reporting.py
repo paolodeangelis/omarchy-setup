@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 import unittest
 
-from tests.vm.report import acceptance_failed, render
+from tests.vm.report import acceptance_failed, job_failed, render
 from tests.vm.update import adapt_update
 
 
@@ -117,6 +117,10 @@ class ReportTests(unittest.TestCase):
             report = render(Path(directory), {})
             self.assertIn('No acceptance records available', report)
             self.assertIn('UNKNOWN', report)
+
+    def test_report_fails_for_failed_job_even_without_acceptance_records(self):
+        self.assertTrue(job_failed({'CHECKS': 'failure'}))
+        self.assertFalse(job_failed({'CHECKS': 'success', 'FRESH_CANDIDATE': 'skipped'}))
 
     def test_truncated_record_is_visible(self):
         with tempfile.TemporaryDirectory() as directory:

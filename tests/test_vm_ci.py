@@ -517,6 +517,7 @@ guest_layer_present() {
         self.assertIn("mode: upgrade", workflow)
         self.assertIn("run_fresh_candidate", workflow)
         self.assertIn("run_upgrade_candidate", workflow)
+        self.assertIn("always() && needs.release.result == 'success'", workflow)
         self.assertIn("uses: ./.github/workflows/winapps-smoke.yml", workflow)
         self.assertIn("needs.upgrade_candidate.result", workflow)
         self.assertIn("python3 tests/vm/report.py report-input", workflow)

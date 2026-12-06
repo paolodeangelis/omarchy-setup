@@ -21,6 +21,13 @@ def acceptance_failed(root):
     return False
 
 
+def job_failed(environment):
+    return any(environment.get(key) in {"failure", "cancelled"} for key in (
+        "CHECKS", "RELEASE", "VERSION_BASELINE", "FRESH_CANDIDATE",
+        "UPGRADE_CANDIDATE", "WINAPPS",
+    ))
+
+
 def render(root, environment):
     lines = ["# Omarchy compatibility results", "",
              f"Baseline: **{cell(environment.get('BASELINE', 'unresolved'))}** · "
@@ -115,5 +122,5 @@ if __name__ == "__main__":
     output = render(root, os.environ)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as stream:
         stream.write(output)
-    if acceptance_failed(root):
+    if acceptance_failed(root) or job_failed(os.environ):
         raise SystemExit(1)
