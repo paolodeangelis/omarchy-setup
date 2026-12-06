@@ -322,7 +322,8 @@ class ProgramBackendTests(unittest.TestCase):
         ))
         self.assertNotIn("--delete-data", program.uninstall_command)
 
-    def test_install_suppresses_omarchy_automatic_app_launch(self) -> None:
+    @patch("omarchy_setup.modules.programs.core.shutil.which", return_value="/usr/bin/omarchy-install-service-spotify")
+    def test_install_suppresses_omarchy_automatic_app_launch(self, which) -> None:
         backend = OmarchyProgramBackend()
         program = next(program for program in PROGRAMS if program.name == "spotify")
 
@@ -341,6 +342,14 @@ class ProgramBackendTests(unittest.TestCase):
             )
             with patch.object(backend, "_run", side_effect=inspect_run):
                 backend.install(program, paths, quiet=True)
+
+    @patch("omarchy_setup.modules.programs.core.shutil.which", return_value=None)
+    def test_spotify_uses_package_helper_when_service_installer_removed(self, which):
+        backend = OmarchyProgramBackend()
+        program = next(p for p in PROGRAMS if p.name == "spotify")
+        with patch.object(backend, "_run") as run:
+            backend.install(program, ProgramPaths(Path("/unused"), Path("/unused/.bashrc")), quiet=True)
+        self.assertEqual(run.call_args.args[0], ("omarchy", "pkg", "add", "spotify"))
 
     def test_outlook_uses_supported_webapp_installer_and_launcher(self) -> None:
         program = next(program for program in PROGRAMS if program.name == "outlook")

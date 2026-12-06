@@ -9,6 +9,8 @@ mkdir -p "$ARTIFACTS"
 exec > >(tee -a "$ARTIFACTS/guest.log") 2>&1
 [[ $(id -u) != 0 && $(hostname) =~ ^omarchy-(test|vm)$ ]] || { echo 'Refusing non-test host'; exit 1; }
 systemd-detect-virt --vm >/dev/null
+# Software-rendered guests need more than the desktop's 2s IPC deadline at startup.
+export OMARCHY_SHELL_IPC_TIMEOUT=10s
 [[ -s "$VM_TEST_DIR/run.json" ]] || { echo 'Missing harness run manifest'; exit 1; }
 PHASE=${1:?initial or post-upgrade}
 MODE=$(jq -r .mode "$VM_TEST_DIR/run.json")
@@ -122,6 +124,17 @@ checks() {
   local stage=$1
   session
   mkdir -p "$ARTIFACTS/$stage"
+  # 4.6 loads panels asynchronously; root ping does not establish menu readiness.
+  summon_menu_when_ready
+  local attempt reply
+  for ((attempt = 1; attempt <= 30; attempt++)); do
+    reply=$(omarchy-shell shell call omarchy.menu ping '{}')
+    [[ $reply == ok ]] && break
+    [[ $reply == unknown ]] || return 1
+    sleep 0.3
+  done
+  [[ $reply == ok ]] || return 1
+  omarchy-shell shell hide omarchy.menu
   plugin_step "Doctor after plugin integration: $stage" "$LAUNCHER" doctor --ui
   step "Desktop surfaces: $stage" "$STATE_ROOT/environment/bin/python" "$SETUP_ROOT/tests/vm/desktop.py" "$ARTIFACTS/$stage"
   record_plugin_results "$ARTIFACTS/$stage/plugin-results.json"

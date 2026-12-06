@@ -592,7 +592,10 @@ class OmarchyProgramBackend:
             launcher.chmod(0o700)
             environment = os.environ.copy()
             environment["PATH"] = f"{directory}:{environment.get('PATH', os.defpath)}"
-            self._run(program.install_command, environment=environment, capture=quiet)
+            command = program.install_command
+            if program.name == "spotify" and shutil.which("omarchy-install-service-spotify") is None:
+                command = ("omarchy", "pkg", "add", "spotify")
+            self._run(command, environment=environment, capture=quiet)
         if program.kind == "zoom-native":
             self._configure_zoom_native(paths)
 
