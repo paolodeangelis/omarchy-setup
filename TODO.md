@@ -7,7 +7,7 @@
 - [x] Create dedicated `omarchy-setup` environment
 - [x] Install project CLI
 - [x] Create `~/.local/bin/omarchy-setup`
-- [x] Install repository-managed Bash completion for commands, programs, plugins, and theme modes
+- [x] Install repository-managed Bash completion and keep the public launcher discoverable through Omarchy's command filter
 
 ## Core
 - [x] Implement `doctor` (shell/IPC, OSD/menu, keybindings, helper commands, recent errors, optional UI smoke)
@@ -19,6 +19,11 @@
 - [x] Add evidence-first, scope-preserving agent guidance and layered tests/pinned-latest VM requirements
 
 ## Programs
+- [x] Manage checksum-pinned OVITO Basic 3.17.2 from its official Linux archive; the AUR 3.16.1 recipe is unusable because its primary GitLab source requires authentication.
+- [x] Add opt-in `install latex --extra-conf` to configure VimTeX's Zathura viewer, preserving other Neovim options with backup and idempotent updates.
+- [x] Add independent `install latex` (texlive-binextra) and `install zathura` (viewer plus MuPDF backend), including install-all and standard package lifecycle.
+- [x] Manage Pandoc independently through the standard Pacman install, uninstall, upgrade, and install-all lifecycle.
+- [x] Manage Environment Modules with `/opt/programs`, `/opt/modules`, and idempotent Omarchy/mise-compatible Bash initialization.
 - [x] Define initial program registry
 - [x] Implement `install all` and independent installation
 - [x] Add explicit login and Omarchy-default hooks
@@ -53,6 +58,7 @@
 - [x] Add explicit WinApps preparation plus direct-KVM Notepad/Edge smoke gated after each configured Omarchy release-upgrade run; verified by workflow run `37084133207`
 
 ## Configuration
+- [x] Manage VS Code through Omarchy's installer and preserve universal Super+C/V inside its integrated terminal with contextual, idempotent bindings.
 - [x] Deploy a verified Fontconfig alias for Mac PowerPoint's `CMU Serif Roman` full-face reference while retaining directly editable native configuration
 - [x] Deploy idempotent shell aliases alongside managed tmux and Hyprland settings
 - [x] Manage tmux layout persistence and the Super+Q close-window override
@@ -68,7 +74,7 @@
 - [x] Move managed plugins out of theme activation into `omarchy-setup plugin`; keep IDs, sources, placement, and safe replacements editable in `plugins/plugins.toml`
 - [x] Manage the built-in `omarchy.media` widget after Spaces without cloning Omarchy-owned source
 - [x] Preserve Omarchy 4.5's built-in Elsewhen world clock beside the clock in managed bar layouts
-- [x] Preserve Elsewhen cities across shell restart/resume with Omarchy's reviewed blocking startup-load fix (upstream #13221); local cold-restart verification retained Rome and the remaining configured cities
+- [ ] Preserve Elsewhen cities across shell restart/resume: stock-derived floating bar passed five cold restarts with exact saved/live bar equality, including user order Eastern, Rome, London, Tokyo, Los Angeles. Fixed-mode and suspend/resume acceptance remain outstanding.
 - [x] Keep the clock screen-centered while Omarchy 4.5 reveals inactive indicators on bar hover
 - [x] Keep application defaults and shortcuts editable in `config/apps.toml`
 - [x] Screen-clamp oversized floating popups so Notification Center keeps the right-side gap
@@ -83,6 +89,8 @@
 ### Deferred compatibility follow-up
 
 These audit findings are not authorization to change the accepted desktop. Reproduce against current state when a relevant task is requested; visual acceptance does not establish stock or upgrade compatibility.
+
+- [ ] Complete physical multi-output pointer acceptance for the stock-derived Olio bar on eDP-1@1.5 and DP-2@1.0. The live overlay differs from installed stock only by the scoped Olio geometry adapter and preserves stock's per-output input `Region`. An identical timed action-notification test reproduced the `Service.qml placements` binding loop in both Olio and untouched stock, so it is not an Olio placement regression; no current upstream notification change fixes it. Omarchy merged #20230/#20246 after 4.5.0-3 to replace the full-screen masked bar surface with a strip-sized surface, but that patch does not apply cleanly to the packaged 4.5 bar and must not be guessed locally. Real DP-2 hotplug, tray churn, panel clicks, and the next packaged upstream fix remain to be verified.
 
 - [ ] Restore/prove floating stock-shell compatibility, including optional `PluginBarApi.barMargins` absence and fixed-mode fallback
   - Local Omarchy 4.5.0-3 check passed for `theme bar-stock`: Olio theme/background and configured plugin layout were retained, stock Weather and notification surfaces rendered below the stock bar, and floating mode restored cleanly. Disposable-VM fallback coverage remains.
@@ -131,6 +139,7 @@ These audit findings are not authorization to change the accepted desktop. Repro
 - [x] Add non-mutating pre-commit checks and matching CI gate, including Actions lint and fast fixture tests
 - [x] Cover release skip/checksum failure, guarded harness adaptation and missing/error-filled shell logs with unit tests
 - [x] Consolidate commit-triggered pinned, fresh-candidate, configured-upgrade, and WinApps checks behind one version-named workflow plus a monthly/manual release detector
+- [x] Resolve candidates from Omarchy's official stable package database rather than lagging GitHub Releases metadata
 - [x] Pin the workstation target to Omarchy 4.5.0 while retaining the reviewed 4.0.6 seed ISO until an official 4.5.0 ISO exists
 - [ ] Establish Omarchy 4.0.6 disposable VM execution through focused acceptance on the GitHub-hosted KVM runner
 - [ ] Complete focused VM acceptance: theme modes/companions, deterministic panels/menu/OSD, restore, idempotency and actual deblob; remove dependency on unrelated Omarchy product/live-weather tests

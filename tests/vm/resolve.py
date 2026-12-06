@@ -4,6 +4,8 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
+import tempfile
 import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -15,14 +17,18 @@ def version(value):
     return tuple(map(int, value.removeprefix("v").split(".")))
 
 
-def fetch(url, attempts=3):
+STABLE_DB_URL = "https://pkgs.omarchy.org/stable/x86_64/omarchy.db"
+
+
+def fetch(url, attempts=3, *, binary=False):
     headers = {"User-Agent": "omarchy-setup-ci"}
     if url.startswith("https://api.github.com/") and os.environ.get("GH_TOKEN"):
         headers["Authorization"] = "Bearer " + os.environ["GH_TOKEN"]
     for attempt in range(attempts):
         try:
             with urlopen(Request(url, headers=headers), timeout=60) as response:
-                return response.read().decode()
+                content = response.read()
+                return content if binary else content.decode()
         except HTTPError as error:
             if error.code != 429 and error.code < 500:
                 raise
@@ -33,6 +39,22 @@ def fetch(url, attempts=3):
                 raise
         time.sleep(2 ** attempt)
     raise AssertionError("unreachable")
+
+
+def stable_release():
+    """Resolve what `omarchy update` can install from the official stable repo."""
+    with tempfile.NamedTemporaryFile() as database:
+        database.write(fetch(STABLE_DB_URL, binary=True))
+        database.flush()
+        members = subprocess.check_output(("tar", "-tf", database.name), text=True).splitlines()
+        matches = [member for member in members if re.fullmatch(r"omarchy-[0-9][^/]*/desc", member)]
+        if len(matches) != 1:
+            raise ValueError("official stable database does not contain exactly one omarchy package")
+        description = subprocess.check_output(("tar", "-xOf", database.name, matches[0]), text=True)
+    match = re.search(r"^%VERSION%\n(\d+\.\d+\.\d+)-", description, re.MULTILINE)
+    if not match:
+        raise ValueError("official stable database has no stable omarchy version")
+    return match.group(1)
 
 
 def plan(config, mode, latest, baseline=""):
@@ -62,8 +84,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     config = json.loads(Path(__file__).with_name("releases.json").read_text())
-    release = json.loads(fetch("https://api.github.com/repos/omacom/omarchy/releases/latest")) if args.mode != "pinned" else {"tag_name": config["baseline"]}
-    latest = release["tag_name"]
+    latest = stable_release() if args.mode != "pinned" else config["baseline"]
     if args.candidate and version(args.candidate) != version(latest):
         raise ValueError("requested candidate is no longer the latest release; rerun discovery")
     result = plan(config, args.mode, latest, args.baseline)

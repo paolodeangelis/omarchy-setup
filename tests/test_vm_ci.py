@@ -1,6 +1,8 @@
 """Pure CI planning/adapter tests; never boot or mutate the host."""
 import importlib.util
+import io
 from pathlib import Path
+import tarfile
 import unittest
 from unittest.mock import MagicMock, call, patch
 import json
@@ -102,6 +104,16 @@ class VmCiTests(unittest.TestCase):
         self.assertEqual(request.call_count, 2)
         pause.assert_called_once_with(1)
 
+    def test_stable_release_comes_from_official_package_database(self):
+        archive = io.BytesIO()
+        description = b"%NAME%\nomarchy\n\n%VERSION%\n4.6.0-1\n"
+        with tarfile.open(fileobj=archive, mode="w") as database:
+            entry = tarfile.TarInfo("omarchy-4.6.0-1/desc")
+            entry.size = len(description)
+            database.addfile(entry, io.BytesIO(description))
+        with patch.object(self.resolve, "fetch", return_value=archive.getvalue()):
+            self.assertEqual(self.resolve.stable_release(), "4.6.0")
+
     def test_shell_readiness_retries_only_transient_startup_error(self):
         helper = Path(__file__).parent / "vm" / "shell-readiness.sh"
         with tempfile.TemporaryDirectory() as directory:
@@ -187,11 +199,13 @@ class VmCiTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "release.json"
             with patch.object(sys, "argv", ["resolve", "latest", "--output", str(output)]), \
-                    patch.object(self.resolve, "fetch", return_value='{"tag_name":"v4.0.3"}') as fetch, \
+                    patch.object(self.resolve, "stable_release", return_value="4.0.3") as release, \
+                    patch.object(self.resolve, "fetch") as fetch, \
                     patch.dict(os.environ, {"GITHUB_OUTPUT": str(Path(directory) / "outputs")}):
                 self.resolve.main()
             self.assertFalse(json.loads(output.read_text())["run"])
-            fetch.assert_called_once()
+            release.assert_called_once_with()
+            fetch.assert_not_called()
 
     def test_cli_missing_candidate_iso_preserves_upgrade_check(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -201,7 +215,8 @@ class VmCiTests(unittest.TestCase):
                 "Not Found", {}, None,
             )
             with patch.object(sys, "argv", ["resolve", "latest", "--output", str(output)]), \
-                    patch.object(self.resolve, "fetch", side_effect=('{"tag_name":"v4.5.0"}', missing)), \
+                    patch.object(self.resolve, "stable_release", return_value="4.5.0"), \
+                    patch.object(self.resolve, "fetch", side_effect=(missing,)), \
                     patch.dict(os.environ, {"GITHUB_OUTPUT": str(Path(directory) / "outputs")}):
                 self.resolve.main()
             result = json.loads(output.read_text())
