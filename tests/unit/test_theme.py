@@ -317,9 +317,9 @@ class ThemeTests(unittest.TestCase):
         (shell / "Caelestia/Blobs/libcaelestia-blobsplugin.so").write_bytes(b"plugin")
         digest = __import__("hashlib").sha256(panel.read_bytes()).hexdigest()
 
-        with patch("omarchy_setup.modules.theme.core.OMARCHY_46_ADAPTED_KEYBOARD_PANEL_SHA256", digest), patch(
-            "omarchy_setup.modules.theme.core._run", return_value=""
-        ) as run:
+        with patch("omarchy_setup.modules.theme.core.OMARCHY_46_ADAPTED_KEYBOARD_PANEL_SHA256", digest), patch.object(
+            Path, "is_file", return_value=True
+        ), patch("omarchy_setup.modules.theme.core._run", return_value="") as run:
             OmarchyThemeBackend().validate_overlay(shell)
 
         commands = [call.args[0] for call in run.call_args_list]
