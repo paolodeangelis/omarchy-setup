@@ -142,6 +142,7 @@ These audit findings are not authorization to change the accepted desktop. Repro
 - [x] Resolve candidates from Omarchy's official stable package database rather than lagging GitHub Releases metadata
 - [x] Pin the workstation target to the official Omarchy 4.5.0 x86 ISO and checksum
 - [ ] Establish Omarchy 4.5.0 disposable VM execution through focused acceptance on the GitHub-hosted KVM runner
+  - Run `47663857625` proved the previous official ISO harness stopped at the 4.5+ Language picker before this utility ran; the reviewed harness is now pinned to upstream commit `4a66eb8`, which handles both Language and legacy keyboard-first installers.
 - [ ] Complete focused VM acceptance: theme modes/companions, deterministic panels/menu/OSD, restore, idempotency and actual deblob; remove dependency on unrelated Omarchy product/live-weather tests
   - Run `39159884581` passed setup, hooks, doctor, and shell-log checks on all targets, then exposed a stale visual check for disabled `omarchy.monitor`; the harness now exercises its active `crmne.hyprmoncfg` replacement.
   - Runs `42228153858`–`42250468160` exposed separate failures hidden by aggregate OCR reporting: transient undefined Loader components and onboarding windows opened by `install all`. Acceptance now normalizes Loader inputs, uses an empty visual workspace, and records compositor clients/layers plus exact terminal failures. Confirmation is pending.
