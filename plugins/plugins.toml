@@ -29,7 +29,7 @@ after = "omarchy.clock"
 [[plugin]]
 id = "eduardodallecort.weather-radar"
 url = "https://github.com/eduardodallecort/omarchy-weather-radar.git"
-section = "center"
+section = "centerEnd"
 after = "omarchy.weather"
 replaces = ["com.omastorm.radar"]
 

@@ -6,17 +6,14 @@ import tempfile
 
 
 def adapt_update(source):
-    replacements = {
-        "  omarchy-update-status\n": "  timeout --kill-after=5s 60s omarchy-update-status\n",
-        "  omarchy-update-restart\n": (
-            "  echo 'CI: reboot deferred to the VM harness; post-reboot checks are required'\n"
-        ),
-    }
-    for old, new in replacements.items():
-        if source.count(old) != 1:
-            raise RuntimeError("updater lifecycle changed; review CI adapter")
-        source = source.replace(old, new, 1)
-    return source
+    reboot = '    "$OMARCHY_PATH/bin/omarchy-update-restart" --reboot-only\n'
+    if source.count(reboot) != 1:
+        raise RuntimeError("updater reboot lifecycle changed; review CI adapter")
+    return source.replace(
+        reboot,
+        "    echo 'CI: reboot deferred to the VM harness; post-reboot checks are required'\n",
+        1,
+    )
 
 
 def main():

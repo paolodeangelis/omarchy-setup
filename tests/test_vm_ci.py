@@ -310,7 +310,19 @@ ssh_guest "tar -cf - /tmp/omarchy-acceptance"
             self.assertIn('... waiting for SSH (${waited}/${timeout}s)', adapted)
             self.assertIn('wait_for_screen_any "digits, and dashes" "look right" 60', adapted)
             self.assertIn('shortcut opens" 30 guest_layer_present', adapted)
-            self.assertIn('ocr_screen | grep -qi "Search apps"', adapted)
+            self.assertIn('tesseract "$RUN_DIR/.apps-grid.ppm" - --psm 4', adapted)
+
+    def test_harness_browser_smoke_uses_configured_browser(self):
+        source = '''ssh_session "setsid -f google-chrome-stable --new-window about:blank >/dev/null 2>&1"
+"universal clipboard test opens Chrome" 45
+test(\\"(?i)google-chrome\\")
+test("(?i)google-chrome")
+'''
+        adapted = self.host.adapt_browser_smoke(source)
+        self.assertIn("omarchy-launch-browser about:blank", adapted)
+        self.assertIn("opens default browser", adapted)
+        self.assertEqual(adapted.count("(?i)chrom"), 2)
+        self.assertNotIn("google-chrome", adapted)
 
     def test_harness_adapter_supports_ubuntu_firmware_and_imagemagick(self):
         fixture = '''omarchy-pkg-add qemu-full edk2-ovmf socat imagemagick tesseract tesseract-data-eng

@@ -26,14 +26,22 @@ SUPPORTED_KEYBOARD_PANEL_SHA256 = {
     "96245f2da8d38baa0017caa285d596c485bd19a3a4d2cd1675bee9d84ffba42d",
     "c8b3b0fd52d8a79469675e925ff851e1dd0588eb1eeb90bd4df004a4c7d72a0a",
     "e8e0779598c9aaec0fb084a98c60178ab4fcfee87664a41e30f8e481684c4af9",
+    "083480613764e8342c254cfab8a4efd7e882b835e3b3717292b96e79989fda82",
 }
 OMARCHY_45_KEYBOARD_PANEL_SHA256 = "e8e0779598c9aaec0fb084a98c60178ab4fcfee87664a41e30f8e481684c4af9"
+OMARCHY_46_KEYBOARD_PANEL_SHA256 = "083480613764e8342c254cfab8a4efd7e882b835e3b3717292b96e79989fda82"
 SUPPORTED_PLUGIN_BAR_API_SHA256 = {
     "91964a42b92c58476a4f961df35148d4c94071344ef1a69eab1563d1496705a7",
     "182bed4f712c14f50adb78cea6e4d9634ec20d42c40d22fa5eb1d5e18f8f5675",
+    "eaa6aee46400ffc2187e4f53f6e817045906a8083f0f57dd93585b8862c4558d",
 }
 SUPPORTED_STOCK_BAR_SHA256 = {
     "865998cec3114a395e130e1ff16f92486c3fad8da59400035b95c11522c2b235",
+    "c6de96efd2f7f52fe64e83c580a37b80a9f209560a3d6d0012f3c77d472986dd",
+}
+SUPPORTED_POPUP_CARD_SHA256 = {
+    "7138ab57505734e74084f8af1816206b3db0c6bc659f1f83a419638238b2d550",
+    "24a11bede86198847a6b01df29a6a7ce4df500dc478e4bbfea18254c6e5d0d16",
 }
 
 
@@ -322,11 +330,20 @@ class OmarchyThemeBackend:
         if installed.returncode == 0:
             return
 
+        repositories = subprocess.run(
+            ("pacman", "-Sl", "core"), text=True, capture_output=True, check=False
+        )
         try:
             # ShaderTools is a build-time dependency and can be dropped by
             # upstream package transitions. Reacquire it through Omarchy's
             # supported package helper before rebuilding the optional module.
-            subprocess.run(("omarchy", "pkg", "add", package), check=True)
+            if repositories.returncode == 0 and repositories.stdout.strip():
+                subprocess.run(("omarchy", "pkg", "add", package), check=True)
+            else:
+                subprocess.run(
+                    ("omarchy-update-pacman", "-Sy", "--noconfirm", "--needed", "--", package),
+                    check=True,
+                )
         except (OSError, subprocess.CalledProcessError) as error:
             raise ThemeError(
                 f"could not install required theme build dependency {package}"
@@ -622,7 +639,7 @@ def _configure_bar(paths: ThemePaths, style: str) -> bytes | None:
     bar["style"] = style
     bar["transparent"] = False
     bar["centerAnchor"] = "omarchy.clock"
-    # Translate the old anchored group into Omarchy 4.5's native sections.
+    # Translate the old anchored group into current Omarchy native sections.
     layout = bar.get("layout", {})
     center = layout.get("center", [])
     for index, entry in enumerate(center):
@@ -761,7 +778,7 @@ def _adapt_45_keyboard_panel(source: str) -> str:
     for marker, replacement in replacements.items():
         expected = expected_counts.get(marker, 1)
         if source.count(marker) != expected:
-            raise ThemeError("installed Omarchy 4.5 KeyboardPanel has no validated liquid marker")
+            raise ThemeError("installed Omarchy KeyboardPanel has no validated liquid marker")
         source = source.replace(marker, replacement, expected)
     return source
 
@@ -774,20 +791,21 @@ def _install_liquid_ui(paths: ThemePaths, source: Path, ui_directory: Path) -> N
             "restore stock or update the omarchy-setup compatibility template"
         )
     target_panel = ui_directory / "KeyboardPanel.qml"
-    if digest == OMARCHY_45_KEYBOARD_PANEL_SHA256:
+    if digest in {OMARCHY_45_KEYBOARD_PANEL_SHA256, OMARCHY_46_KEYBOARD_PANEL_SHA256}:
         target_panel.write_text(_adapt_45_keyboard_panel(source.read_text()))
         popup_card = ui_directory / "PopupCard.qml"
+        if _digest(popup_card) not in SUPPORTED_POPUP_CARD_SHA256:
+            raise ThemeError("installed PopupCard is not a validated Omarchy version")
         popup_text = popup_card.read_text()
         marker = '    : (typeof bar.barSizeFor === "function" && popupScreen ? bar.barSizeFor(popupScreen.name) : bar.barSize)\n'
-        if popup_text.count(marker) != 1:
-            raise ThemeError("installed Omarchy 4.5 PopupCard has no validated bar-size marker")
-        popup_card.write_text(
-            popup_text.replace(
-                marker,
-                '    : Number(typeof bar.barSizeFor === "function" && popupScreen ? bar.barSizeFor(popupScreen.name) : bar.barSize) || 0\n',
-                1,
+        if marker in popup_text:
+            popup_card.write_text(
+                popup_text.replace(
+                    marker,
+                    '    : Number(typeof bar.barSizeFor === "function" && popupScreen ? bar.barSizeFor(popupScreen.name) : bar.barSize) || 0\n',
+                    1,
+                )
             )
-        )
     else:
         if not paths.keyboard_panel_template.is_file():
             raise ThemeError("liquid KeyboardPanel template is missing")
@@ -874,7 +892,7 @@ def _build_overlay(paths: ThemePaths, backend: ThemeBackend, staging: Path) -> s
     shutil.copytree(system_shell, staging / "shell")
     stock_bar = staging / "shell" / "plugins" / "bar" / "Bar.qml"
     if _digest(stock_bar) not in SUPPORTED_STOCK_BAR_SHA256:
-        raise ThemeError("installed Omarchy bar is not the validated 4.5 baseline")
+        raise ThemeError("installed Omarchy bar is not a validated release")
     stock_bar.write_text(_adapt_stock_bar(stock_bar.read_text()))
     _install_liquid_ui(paths, source_panel, staging / "shell" / "Ui")
     try:
@@ -1117,10 +1135,16 @@ def _adapt_stock_bar(source: str) -> str:
         "    position = normalizePosition(config.position)\n"
         "    requestedStyle = config.style === \"floating\" ? \"floating\" : \"fixed\"\n",
     )
+    exclusion_marker = (
+        "    exclusiveZone: surfaceThickness\n"
+        if "    exclusiveZone: surfaceThickness\n" in source
+        else "    exclusiveZone: thickness\n"
+    )
+    exclusion_value = "surfaceThickness" if "surfaceThickness" in exclusion_marker else "thickness"
     source = _replace_bar_marker(
         source,
-        "    exclusiveZone: thickness\n",
-        "    exclusiveZone: thickness + root.islandEdgeMargin\n",
+        exclusion_marker,
+        f"    exclusiveZone: {exclusion_value} + root.islandEdgeMargin\n",
     )
     source = _replace_bar_marker(
         source,
@@ -1150,7 +1174,7 @@ def _render_stock_bar(paths: ThemePaths, style: str) -> None:
     source = paths.system_omarchy / "shell" / "plugins" / "bar"
     bar = source / "Bar.qml"
     if not bar.is_file() or _digest(bar) not in SUPPORTED_STOCK_BAR_SHA256:
-        raise ThemeError("installed Omarchy bar is not the validated 4.5 baseline")
+        raise ThemeError("installed Omarchy bar is not a validated release")
     destination = paths.rendered_bar_plugin
     temporary = destination.with_name(destination.name + ".next")
     shutil.rmtree(temporary, ignore_errors=True)
@@ -1160,7 +1184,7 @@ def _render_stock_bar(paths: ThemePaths, style: str) -> None:
         "id": "olio.bar",
         "name": "Olio Bar",
         "author": "Paolo",
-        "description": "Stock Omarchy 4.5 bar with Olio geometry and optional liquid panels",
+        "description": "Stock Omarchy bar with Olio geometry and optional liquid panels",
     })
     manifest["omarchy"] = {"clonedFrom": "omarchy.bar"}
     _write_atomic(temporary / "manifest.json", json.dumps(manifest, indent=2) + "\n")

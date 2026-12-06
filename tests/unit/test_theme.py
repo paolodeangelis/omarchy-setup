@@ -260,15 +260,34 @@ class ThemeTests(unittest.TestCase):
         )
         with patch(
             "omarchy_setup.modules.theme.core.subprocess.run",
-            side_effect=(package_missing, subprocess.CompletedProcess((), 0), package_installed),
+            side_effect=(
+                package_missing,
+                subprocess.CompletedProcess((), 0, stdout="core bash 5.3.3-1\n"),
+                subprocess.CompletedProcess((), 0),
+                package_installed,
+            ),
         ) as run:
             OmarchyThemeBackend._ensure_blob_build_dependencies()
 
         self.assertEqual(run.call_args_list[0].args[0], ("pacman", "-Q", "qt6-shadertools"))
         self.assertEqual(
-            run.call_args_list[1].args[0], ("omarchy", "pkg", "add", "qt6-shadertools")
+            run.call_args_list[2].args[0], ("omarchy", "pkg", "add", "qt6-shadertools")
         )
-        self.assertEqual(run.call_args_list[2].args[0], ("pacman", "-Q", "qt6-shadertools"))
+        self.assertEqual(run.call_args_list[3].args[0], ("pacman", "-Q", "qt6-shadertools"))
+
+    def test_blob_build_bootstraps_missing_repository_database_in_one_transaction(self) -> None:
+        missing = subprocess.CompletedProcess((), 1, stdout="", stderr="missing")
+        installed = subprocess.CompletedProcess((), 0, stdout="qt6-shadertools 6.12.0-1\n")
+        with patch(
+            "omarchy_setup.modules.theme.core.subprocess.run",
+            side_effect=(missing, missing, subprocess.CompletedProcess((), 0), installed),
+        ) as run:
+            OmarchyThemeBackend._ensure_blob_build_dependencies()
+
+        self.assertEqual(
+            run.call_args_list[2].args[0],
+            ("omarchy-update-pacman", "-Sy", "--noconfirm", "--needed", "--", "qt6-shadertools"),
+        )
 
     def test_blob_build_skips_dependency_install_when_already_present(self) -> None:
         package_installed = subprocess.CompletedProcess(
@@ -472,6 +491,9 @@ class ThemeTests(unittest.TestCase):
         )
         with patch("omarchy_setup.modules.theme.core.OMARCHY_45_KEYBOARD_PANEL_SHA256", self.digest), patch(
             "omarchy_setup.modules.theme.core.SUPPORTED_KEYBOARD_PANEL_SHA256", {self.digest}
+        ), patch(
+            "omarchy_setup.modules.theme.core.SUPPORTED_POPUP_CARD_SHA256",
+            {__import__("hashlib").sha256(popup.read_bytes()).hexdigest()},
         ), patch("omarchy_setup.modules.theme.core._adapt_45_keyboard_panel", return_value="adapted\n"):
             apply_theme(self.paths, self.backend)
 

@@ -11,10 +11,10 @@ from tests.vm.update import adapt_update
 class UpdateAdapterTests(unittest.TestCase):
     def test_defers_only_restart_and_preserves_update_failure(self):
         source = ('#!/bin/bash\nset -e\n'
-                  'true\n  omarchy-update-status\n  omarchy-update-restart\n')
+                  'true\n    "$OMARCHY_PATH/bin/omarchy-update-restart" --reboot-only\n')
         adapted = adapt_update(source)
-        self.assertIn('timeout --kill-after=5s 60s omarchy-update-status', adapted)
-        self.assertNotIn('\n  omarchy-update-restart\n', adapted)
+        self.assertIn('CI: reboot deferred to the VM harness', adapted)
+        self.assertNotIn('omarchy-update-restart" --reboot-only', adapted)
         result = subprocess.run(['bash', '-c', adapt_update(source.replace('true\n', 'exit 23\n'))],
                                 capture_output=True)
         self.assertEqual(result.returncode, 23)

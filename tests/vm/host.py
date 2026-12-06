@@ -42,6 +42,31 @@ def replace_once(text, old, new):
     return text.replace(old, new, 1)
 
 
+def adapt_browser_smoke(text):
+    """Use Omarchy's configured browser instead of a removed Chrome package."""
+    replacements = (
+        (
+            'ssh_session "setsid -f google-chrome-stable --new-window about:blank >/dev/null 2>&1"',
+            'ssh_session "omarchy-launch-browser about:blank >/dev/null 2>&1"',
+        ),
+        (
+            '"universal clipboard test opens Chrome" 45',
+            '"universal clipboard test opens default browser" 45',
+        ),
+        (
+            'test(\\"(?i)google-chrome\\")',
+            'test(\\"(?i)chrom\\")',
+        ),
+        (
+            'test("(?i)google-chrome")',
+            'test("(?i)chrom")',
+        ),
+    )
+    for old, new in replacements:
+        text = replace_once(text, old, new)
+    return text
+
+
 def adapt_harness(text, upgrade, ovmf_code=None, ovmf_vars=None, image_command="magick"):
     # The workflow provisions its ephemeral host. Guest package operations
     # remain inside the VM.
@@ -93,8 +118,13 @@ def adapt_harness(text, upgrade, ovmf_code=None, ovmf_vars=None, image_command="
     '[.. | objects | select(.namespace? == \\$namespace)] | length > 0'"; then
     return 0
   fi
-  [[ $namespace == omarchy-dock-apps ]] && ocr_screen | grep -qi "Search apps"
+  if [[ $namespace == omarchy-dock-apps ]]; then
+    screendump "$RUN_DIR/.apps-grid.ppm"
+    tesseract "$RUN_DIR/.apps-grid.ppm" - --psm 4 2>/dev/null | grep -qi "Search apps"
+  fi
 }''')
+    if "google-chrome-stable --new-window about:blank" in text:
+        text = adapt_browser_smoke(text)
     # App installation can exceed upstream's 420-second per-test limit.
     text = replace_once(text,
         "OMARCHY_PATH=/usr/share/omarchy OMARCHY_ACCEPTANCE_DIR=/tmp/omarchy-acceptance",

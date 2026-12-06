@@ -120,7 +120,7 @@ class PluginTests(unittest.TestCase):
         github = plugins["robzolkos.github"]
         spotlight = plugins["io.github.maajix.spotlight"]
 
-        self.assertEqual((radar.section, radar.after), ("center", "omarchy.weather"))
+        self.assertEqual((radar.section, radar.after), ("centerEnd", "omarchy.weather"))
         self.assertEqual(radar.replaces, ("com.omastorm.radar",))
         self.assertEqual((battery.section, battery.after), ("right", "omarchy.tray"))
         self.assertEqual(battery.replaces, ())
@@ -274,7 +274,7 @@ class PluginTests(unittest.TestCase):
         installs = [call for call in self.backend.calls if call[0] == "install"]
         self.assertEqual(len(installs), 8)
         first_radar_enable = self.backend.calls.index(
-            ("enable", "eduardodallecort.weather-radar", "center", "omarchy.weather")
+            ("enable", "eduardodallecort.weather-radar", "centerEnd", "omarchy.weather")
         )
         first_radar_disable = self.backend.calls.index(("disable", "com.omastorm.radar"))
         self.assertLess(first_radar_enable, first_radar_disable)
