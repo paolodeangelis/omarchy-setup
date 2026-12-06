@@ -1,6 +1,6 @@
 # Workflow compatibility contract
 
-- Maintain the reviewed Omarchy 4.0.6 seed-ISO target and the pinned workstation target (currently Omarchy 4.5.0, exercised through the configured upgrade because no 4.5.0 ISO is published). Never relabel a seed ISO as a newer release.
+- Maintain the reviewed pinned workstation target (currently the official Omarchy 4.5.0 x86 ISO). Never relabel an older seed ISO as a newer release.
 - Latest-release testing must resolve the package offered by Omarchy's official stable repository, verify its matching upstream tag, record the resolved version and verified ISO identity, and report resolution failures instead of silently retesting an older release. GitHub Releases metadata alone is not authoritative because it may lag the package channel.
 - Run actual Omarchy compatibility checks inside disposable booted VMs with the required desktop/session services. Ubuntu CI or a container alone does not establish desktop compatibility.
 - Read `tests/vm/AGENTS.md` before changing the VM harness. Runner prerequisites and missing runners must be explicit; never claim an unexecuted job passed.

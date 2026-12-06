@@ -76,6 +76,11 @@ def plan(config, mode, latest, baseline=""):
     }
 
 
+def iso_name(release):
+    suffix = "-x86" if version(release) >= (4, 5, 0) else ""
+    return f"omarchy-{release}{suffix}.iso"
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=("pinned", "upgrade", "latest"))
@@ -89,7 +94,7 @@ def main():
         raise ValueError("requested candidate is no longer the latest release; rerun discovery")
     result = plan(config, args.mode, latest, args.baseline)
     if result["run"]:
-        name = f'omarchy-{result["install_version"]}.iso'
+        name = iso_name(result["install_version"])
         url = f"https://iso.omarchy.org/{name}"
         try:
             parts = fetch(url + ".sha256").split()

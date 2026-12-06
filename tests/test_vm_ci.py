@@ -47,6 +47,11 @@ class VmCiTests(unittest.TestCase):
             self.assertTrue(plan["run"])
             self.assertEqual(plan["install_version"], expected)
 
+    def test_iso_name_uses_architecture_suffix_from_4_5(self):
+        self.assertEqual(self.resolve.iso_name("4.0.6"), "omarchy-4.0.6.iso")
+        self.assertEqual(self.resolve.iso_name("4.5.0"), "omarchy-4.5.0-x86.iso")
+        self.assertEqual(self.resolve.iso_name("4.6.0"), "omarchy-4.6.0-x86.iso")
+
     def test_reviewed_upgrade_drill_uses_older_baseline(self):
         upgrade = self.resolve.plan(self.config, "upgrade", "v4.0.4", "4.0.3")
         fresh = self.resolve.plan(self.config, "latest", "v4.0.4", "4.0.3")
@@ -211,11 +216,11 @@ class VmCiTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "release.json"
             missing = self.resolve.HTTPError(
-                "https://iso.omarchy.org/omarchy-4.5.0.iso.sha256", 404,
+                "https://iso.omarchy.org/omarchy-4.6.0-x86.iso.sha256", 404,
                 "Not Found", {}, None,
             )
             with patch.object(sys, "argv", ["resolve", "latest", "--output", str(output)]), \
-                    patch.object(self.resolve, "stable_release", return_value="4.5.0"), \
+                    patch.object(self.resolve, "stable_release", return_value="4.6.0"), \
                     patch.object(self.resolve, "fetch", side_effect=(missing,)), \
                     patch.dict(os.environ, {"GITHUB_OUTPUT": str(Path(directory) / "outputs")}):
                 self.resolve.main()

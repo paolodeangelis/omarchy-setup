@@ -140,16 +140,16 @@ These audit findings are not authorization to change the accepted desktop. Repro
 - [x] Cover release skip/checksum failure, guarded harness adaptation and missing/error-filled shell logs with unit tests
 - [x] Consolidate commit-triggered pinned, fresh-candidate, configured-upgrade, and WinApps checks behind one version-named workflow plus a monthly/manual release detector
 - [x] Resolve candidates from Omarchy's official stable package database rather than lagging GitHub Releases metadata
-- [x] Pin the workstation target to Omarchy 4.5.0 while retaining the reviewed 4.0.6 seed ISO until an official 4.5.0 ISO exists
-- [ ] Establish Omarchy 4.0.6 disposable VM execution through focused acceptance on the GitHub-hosted KVM runner
+- [x] Pin the workstation target to the official Omarchy 4.5.0 x86 ISO and checksum
+- [ ] Establish Omarchy 4.5.0 disposable VM execution through focused acceptance on the GitHub-hosted KVM runner
 - [ ] Complete focused VM acceptance: theme modes/companions, deterministic panels/menu/OSD, restore, idempotency and actual deblob; remove dependency on unrelated Omarchy product/live-weather tests
   - Run `39159884581` passed setup, hooks, doctor, and shell-log checks on all targets, then exposed a stale visual check for disabled `omarchy.monitor`; the harness now exercises its active `crmne.hyprmoncfg` replacement.
   - Runs `42228153858`–`42250468160` exposed separate failures hidden by aggregate OCR reporting: transient undefined Loader components and onboarding windows opened by `install all`. Acceptance now normalizes Loader inputs, uses an empty visual workspace, and records compositor clients/layers plus exact terminal failures. Confirmation is pending.
   - Run `42255121009` stopped before visual acceptance because the harness used Hyprland's removed legacy workspace dispatcher; it now uses Omarchy's Lua `hl.dsp.focus` interface. Confirmation is pending.
   - Run `42264503002` passed the pinned VM and every upgrade operation before final visuals; workspace 9 renamed the active dynamic workspace instead of isolating it. Visuals now use configured empty workspace 5, and nested blank result names are removed. Confirmation is pending.
   - Run `42268950230` attempt 2 proved the final menu was rendered behind the 1Password onboarding client left open by `install all`. Run `42291755963` rejected the obsolete `closewindow` dispatcher; visual cleanup now uses `hl.dsp.window.close`. Run `42295315540` passed that cleanup and all configured style visuals, then exposed a stock-menu IPC startup race after restore; the actual summon now retries only known startup failures. Confirmation is pending.
-- [ ] Confirm fresh Omarchy 4.0.6 VM acceptance with the reviewed shell-interface hashes
-- [ ] Run configured 4.0.6 -> candidate-release upgrade-path VM test; fresh installation alone cannot certify workstation updates
+- [ ] Confirm fresh Omarchy 4.5.0 VM acceptance with the reviewed shell-interface hashes
+- [ ] Run configured 4.5.0 -> candidate-release upgrade-path VM test; fresh installation alone cannot certify workstation updates
 - [ ] Restore full program-install coverage on a historical baseline only if an immutable 4.0.6 package snapshot becomes available; live Arch repositories upgrade it to 4.5.0, so CI plans programs before the upgrade and applies them afterward
   - Run `39157319202` accepted the reviewed interfaces; its 4.0.4 phases showed generic shell readiness precedes the Spaces IPC handler, so acceptance now waits for that specific handler. Confirmation is pending.
   - Run `39161736581` passed both fresh targets, then proved the active 4.0.4 overlay was stale after the 4.0.5 update. Theme activation now installs an official post-update hook that rebuilds the selected bar style; VM confirmation is pending.
