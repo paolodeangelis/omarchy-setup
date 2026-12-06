@@ -284,6 +284,12 @@ ssh_guest "OMARCHY_PATH=/usr/share/omarchy OMARCHY_ACCEPTANCE_DIR=/tmp/omarchy-a
   press ret
 
   wait_for_screen "look right" 60
+guest_layer_present() {
+  local namespace="$1"
+
+  ssh_session "hyprctl -j layers | jq -e --arg namespace '$namespace' \\
+    '[.. | objects | select(.namespace? == \\$namespace)] | length > 0'"
+}
   if ! wait_for_guest_state "$name shortcut opens" 15 guest_layer_present "$namespace"; then
     return 1
   fi
@@ -302,8 +308,9 @@ ssh_guest "tar -cf - /tmp/omarchy-acceptance"
             self.assertIn('wait_for_screen "Password:" 20', adapted)
             self.assertIn('if wait_for_ssh "$ssh_timeout"', adapted)
             self.assertIn('... waiting for SSH (${waited}/${timeout}s)', adapted)
-            self.assertIn('wait_for_screen_any "Hostname" "look right" 60', adapted)
+            self.assertIn('wait_for_screen_any "digits, and dashes" "look right" 60', adapted)
             self.assertIn('shortcut opens" 30 guest_layer_present', adapted)
+            self.assertIn('ocr_screen | grep -qi "Search apps"', adapted)
 
     def test_harness_adapter_supports_ubuntu_firmware_and_imagemagick(self):
         fixture = '''omarchy-pkg-add qemu-full edk2-ovmf socat imagemagick tesseract tesseract-data-eng
@@ -353,6 +360,12 @@ ssh_guest "OMARCHY_PATH=/usr/share/omarchy OMARCHY_ACCEPTANCE_DIR=/tmp/omarchy-a
   press ret
 
   wait_for_screen "look right" 60
+guest_layer_present() {
+  local namespace="$1"
+
+  ssh_session "hyprctl -j layers | jq -e --arg namespace '$namespace' \\
+    '[.. | objects | select(.namespace? == \\$namespace)] | length > 0'"
+}
   if ! wait_for_guest_state "$name shortcut opens" 15 guest_layer_present "$namespace"; then
     return 1
   fi

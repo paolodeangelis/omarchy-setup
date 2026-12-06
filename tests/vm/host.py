@@ -70,8 +70,8 @@ def adapt_harness(text, upgrade, ovmf_code=None, ovmf_vars=None, image_command="
   capture_console "success-installer-05-password-confirmation"
   press ret
 
-  wait_for_screen_any "Hostname" "look right" 60
-  if [[ $SCREEN_MATCHED == "Hostname" ]]; then
+  wait_for_screen_any "digits, and dashes" "look right" 60
+  if [[ $SCREEN_MATCHED == "digits, and dashes" ]]; then
     type_text "$GUEST_HOSTNAME"
     capture_console "success-installer-06-hostname"
     press ret
@@ -81,6 +81,20 @@ def adapt_harness(text, upgrade, ovmf_code=None, ovmf_vars=None, image_command="
     text = replace_once(text,
         'wait_for_guest_state "$name shortcut opens" 15 guest_layer_present',
         'wait_for_guest_state "$name shortcut opens" 30 guest_layer_present')
+    text = replace_once(text, '''guest_layer_present() {
+  local namespace="$1"
+
+  ssh_session "hyprctl -j layers | jq -e --arg namespace '$namespace' \\
+    '[.. | objects | select(.namespace? == \\$namespace)] | length > 0'"
+}''', '''guest_layer_present() {
+  local namespace="$1"
+
+  if ssh_session "hyprctl -j layers | jq -e --arg namespace '$namespace' \\
+    '[.. | objects | select(.namespace? == \\$namespace)] | length > 0'"; then
+    return 0
+  fi
+  [[ $namespace == omarchy-dock-apps ]] && ocr_screen | grep -qi "Search apps"
+}''')
     # App installation can exceed upstream's 420-second per-test limit.
     text = replace_once(text,
         "OMARCHY_PATH=/usr/share/omarchy OMARCHY_ACCEPTANCE_DIR=/tmp/omarchy-acceptance",

@@ -30,15 +30,17 @@ class DoctorTests(unittest.TestCase):
             "'pluginBarApiFor' of undefined (exception occurred during delayed function evaluation)"
         )
         popup_card_startup = "WARN scene: @Ui/PopupCard.qml[35:3]: Unable to assign [undefined] to double"
+        stock_crash_handler = "INFO: Crash handling disabled."
 
         suspicious, known_stock = shell_log_findings(
             f"{known}\n{custom}\n{battery}\n{media}\n{delayed_bar_reload}\n"
-            f"{popup_card_startup}\n"
+            f"{popup_card_startup}\n{stock_crash_handler}\n"
         )
 
         self.assertEqual(suspicious, [custom])
         self.assertEqual(known_stock, [
             known, battery, media, delayed_bar_reload, popup_card_startup,
+            stock_crash_handler,
         ])
 
     def test_checks_accept_45_structured_menu_and_precise_media_bindings(self) -> None:

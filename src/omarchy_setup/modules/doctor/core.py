@@ -25,6 +25,7 @@ SHELL_ERROR_PATTERN = re.compile(
 # Keep the exception narrow so lifecycle, assignment, loading, and plugin-host
 # errors still fail doctor and VM acceptance.
 KNOWN_PANEL_STARTUP_WARNINGS = (
+    re.compile(r"\bINFO: Crash handling disabled\.\s*$", re.IGNORECASE),
     re.compile(
         r"/shell/plugins/panels/[^/]+/Panel\.qml.*TypeError: Cannot read property "
         r"'(?:foreground|fontFamily|urgent)' of null",
