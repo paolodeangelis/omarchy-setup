@@ -32,6 +32,9 @@ SUPPORTED_PLUGIN_BAR_API_SHA256 = {
     "91964a42b92c58476a4f961df35148d4c94071344ef1a69eab1563d1496705a7",
     "182bed4f712c14f50adb78cea6e4d9634ec20d42c40d22fa5eb1d5e18f8f5675",
 }
+SUPPORTED_STOCK_BAR_SHA256 = {
+    "865998cec3114a395e130e1ff16f92486c3fad8da59400035b95c11522c2b235",
+}
 
 
 class ThemeError(RuntimeError):
@@ -202,6 +205,10 @@ class ThemePaths:
         return self.theme_root / "rendered-theme"
 
     @property
+    def rendered_bar_plugin(self) -> Path:
+        return self.theme_root / "rendered-bar"
+
+    @property
     def bar_plugin_source(self) -> Path:
         return self.repo_root / "themes" / THEME_NAME / "plugins" / "olio.bar"
 
@@ -212,6 +219,10 @@ class ThemePaths:
     @property
     def user_bar_plugin(self) -> Path:
         return self.home / ".config" / "omarchy" / "plugins" / "olio.bar"
+
+    @property
+    def user_bar_config(self) -> Path:
+        return self.home / ".config" / "omarchy" / "olio-bar.toml"
 
     @property
     def legacy_user_bar_plugin(self) -> Path:
@@ -373,8 +384,6 @@ class OmarchyThemeBackend:
         if not qmllint.is_file():
             raise ThemeError("Qt qmllint is unavailable")
         _run((str(qmllint), "-I", str(overlay_shell), str(keyboard_panel)))
-        _run((str(qmllint), "-I", str(overlay_shell),
-              str(overlay_shell / "services" / "OlioHostedBarWidget.qml")))
         _run((str(qmllint), "-I", str(overlay_shell),
               str(overlay_shell / "services" / "ArtworkInfo.qml")))
         plugin = overlay_shell / "Caelestia" / "Blobs" / "libcaelestia-blobsplugin.so"
@@ -608,11 +617,20 @@ def _configure_bar(paths: ThemePaths, style: str) -> bytes | None:
     bar = config.setdefault("bar", {})
     if not isinstance(bar, dict):
         raise ThemeError("Omarchy shell 'bar' configuration must be an object")
-    bar["id"] = "olio.bar"
+    bar["id"] = "omarchy.bar"
     bar["position"] = "top"
     bar["style"] = style
     bar["transparent"] = False
     bar["centerAnchor"] = "omarchy.clock"
+    # Translate the old anchored group into Omarchy 4.5's native sections.
+    layout = bar.get("layout", {})
+    center = layout.get("center", [])
+    for index, entry in enumerate(center):
+        if (entry.get("id") if isinstance(entry, dict) else entry) == "omarchy.clock":
+            layout["centerBegin"] = layout.get("centerBegin", []) + center[:index]
+            layout["centerEnd"] = center[index + 1:] + layout.get("centerEnd", [])
+            layout["center"] = [entry]
+            break
     content = json.dumps(config, indent=2, ensure_ascii=False) + "\n"
     if previous is not None and previous.decode() == content:
         return previous
@@ -680,6 +698,7 @@ def _adapt_45_keyboard_panel(source: str) -> str:
             "  readonly property var barMargins: bar && bar.barMargins !== undefined\n"
             "    ? bar.barMargins : ({ top: 0, right: 0, bottom: 0, left: 0 })\n"
             "  readonly property bool liquidEnabled: barPos === \"top\"\n"
+            "    && barMargins.floating !== true\n"
             "    && barMargins.top === 0 && barMargins.right === 0\n"
             "    && barMargins.bottom === 0 && barMargins.left === 0\n"
         ),
@@ -853,6 +872,10 @@ def _build_overlay(paths: ThemePaths, backend: ThemeBackend, staging: Path) -> s
         else:
             (staging / child.name).symlink_to(child, target_is_directory=child.is_dir())
     shutil.copytree(system_shell, staging / "shell")
+    stock_bar = staging / "shell" / "plugins" / "bar" / "Bar.qml"
+    if _digest(stock_bar) not in SUPPORTED_STOCK_BAR_SHA256:
+        raise ThemeError("installed Omarchy bar is not the validated 4.5 baseline")
+    stock_bar.write_text(_adapt_stock_bar(stock_bar.read_text()))
     _install_liquid_ui(paths, source_panel, staging / "shell" / "Ui")
     try:
         host_integration.install(staging / "shell", paths.keyboard_panel_template.parent)
@@ -1005,6 +1028,149 @@ def _validate_bar_config(path: Path) -> None:
             )
 
 
+def _replace_bar_marker(source: str, marker: str, replacement: str) -> str:
+    if source.count(marker) != 1:
+        raise ThemeError("installed Omarchy bar has no validated Olio adaptation marker")
+    return source.replace(marker, replacement, 1)
+
+
+def _adapt_stock_bar(source: str) -> str:
+    geometry = '''
+  property string requestedStyle: "fixed"
+  property int configuredHorizontalSize: 36
+  property int configuredVerticalSize: 28
+  property int configuredEdgeMargin: 9
+  property int configuredSideMargin: 14
+  property int configuredPopupGap: 6
+
+  function loadOlioGeometry(raw) {
+    var values = {}
+    var section = ""
+    var lines = String(raw || "").split("\\n")
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].replace(/#.*/, "").trim()
+      if (!line) continue
+      var sectionMatch = line.match(/^\\[([A-Za-z0-9_-]+)\\]$/)
+      if (sectionMatch) { section = sectionMatch[1]; continue }
+      var valueMatch = line.match(/^([A-Za-z0-9_-]+)\\s*=\\s*(-?\\d+)$/)
+      if (valueMatch) values[section + "." + valueMatch[1]] = Number(valueMatch[2])
+    }
+    function bounded(key, fallback, minimum, maximum) {
+      var value = values[key]
+      return Number.isFinite(value) && value >= minimum && value <= maximum ? value : fallback
+    }
+    configuredHorizontalSize = bounded("bar.height", 36, 16, 96)
+    configuredVerticalSize = bounded("bar.vertical_width", 28, 16, 96)
+    configuredEdgeMargin = bounded("floating.edge_margin", 9, 0, 64)
+    configuredSideMargin = bounded("floating.side_margin", 14, 0, 64)
+    configuredPopupGap = bounded("floating.popup_gap", 6, 0, 64)
+  }
+
+  FileView {
+    path: root.omarchyConfigDir + "/olio-bar.toml"
+    blockLoading: true
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.loadOlioGeometry(text())
+    onFileChanged: reload()
+  }
+'''
+    source = _replace_bar_marker(
+        source,
+        "  property string position: \"top\"\n",
+        "  property string position: \"top\"\n" + geometry,
+    )
+    source = _replace_bar_marker(
+        source,
+        "    api.barSize = Qt.binding(function() { return root.barSize })\n",
+        "    api.barSize = Qt.binding(function() { return root.barSize })\n"
+        "    if (\"barMargins\" in api) api.barMargins = Qt.binding(function() { return root.barMargins })\n",
+    )
+    source = _replace_bar_marker(
+        source,
+        "  readonly property int barSize: vertical ? Style.bar.sizeVertical : Style.bar.sizeHorizontal\n",
+        "  readonly property int barSize: vertical ? configuredVerticalSize : configuredHorizontalSize\n"
+        "  readonly property bool liquidStyle: requestedStyle === \"fixed\"\n"
+        "  readonly property bool floatingStyle: !liquidStyle\n"
+        "  readonly property int islandEdgeMargin: floatingStyle ? configuredEdgeMargin : 0\n"
+        "  readonly property int islandSideMargin: floatingStyle ? configuredSideMargin : 0\n"
+        "  readonly property int islandRadius: floatingStyle ? Math.round(barSize / 2) : 0\n"
+        "  readonly property var barMargins: ({\n"
+        "    top: position === \"top\" ? islandEdgeMargin : 0,\n"
+        "    right: position === \"right\" ? islandEdgeMargin : 0,\n"
+        "    bottom: position === \"bottom\" ? islandEdgeMargin : 0,\n"
+        "    left: position === \"left\" ? islandEdgeMargin : 0,\n"
+        "    floating: floatingStyle, popupGap: configuredPopupGap\n"
+        "  })\n"
+        "  readonly property int popupClearance: barSize + islandEdgeMargin\n"
+        "    + (floatingStyle ? configuredPopupGap : Math.max(6, Style.gapsOut))\n"
+        "  readonly property var notificationPlacement: ({ margins: {\n"
+        "    top: position === \"top\" ? popupClearance : Style.gapsOut,\n"
+        "    right: position === \"right\" ? popupClearance : Style.gapsOut,\n"
+        "    bottom: position === \"bottom\" ? popupClearance : Style.gapsOut,\n"
+        "    left: position === \"left\" ? popupClearance : Style.gapsOut\n"
+        "  } })\n",
+    )
+    source = _replace_bar_marker(
+        source,
+        "    position = normalizePosition(config.position)\n",
+        "    position = normalizePosition(config.position)\n"
+        "    requestedStyle = config.style === \"floating\" ? \"floating\" : \"fixed\"\n",
+    )
+    source = _replace_bar_marker(
+        source,
+        "    exclusiveZone: thickness\n",
+        "    exclusiveZone: thickness + root.islandEdgeMargin\n",
+    )
+    source = _replace_bar_marker(
+        source,
+        "      x: root.position === \"right\" ? parent.width - barWindow.thickness : 0\n"
+        "      y: root.position === \"bottom\" ? parent.height - barWindow.thickness : 0\n"
+        "      width: root.vertical ? barWindow.thickness : parent.width\n"
+        "      height: root.vertical ? parent.height : barWindow.thickness\n",
+        "      x: root.vertical\n"
+        "        ? (root.position === \"right\" ? parent.width - barWindow.thickness - root.islandEdgeMargin : root.islandEdgeMargin)\n"
+        "        : root.islandSideMargin\n"
+        "      y: root.vertical\n"
+        "        ? root.islandSideMargin\n"
+        "        : (root.position === \"bottom\" ? parent.height - barWindow.thickness - root.islandEdgeMargin : root.islandEdgeMargin)\n"
+        "      width: root.vertical ? barWindow.thickness : Math.max(0, parent.width - root.islandSideMargin * 2)\n"
+        "      height: root.vertical ? Math.max(0, parent.height - root.islandSideMargin * 2) : barWindow.thickness\n",
+    )
+    source = _replace_bar_marker(
+        source,
+        "        color: root.transparent ? \"transparent\" : (root.glassy ? root.glassBackground : root.background)\n",
+        "        color: root.transparent ? \"transparent\" : (root.glassy ? root.glassBackground : root.background)\n"
+        "        radius: root.islandRadius\n",
+    )
+    return source
+
+
+def _render_stock_bar(paths: ThemePaths, style: str) -> None:
+    source = paths.system_omarchy / "shell" / "plugins" / "bar"
+    bar = source / "Bar.qml"
+    if not bar.is_file() or _digest(bar) not in SUPPORTED_STOCK_BAR_SHA256:
+        raise ThemeError("installed Omarchy bar is not the validated 4.5 baseline")
+    destination = paths.rendered_bar_plugin
+    temporary = destination.with_name(destination.name + ".next")
+    shutil.rmtree(temporary, ignore_errors=True)
+    shutil.copytree(source, temporary)
+    manifest = json.loads((temporary / "manifest.json").read_text())
+    manifest.update({
+        "id": "olio.bar",
+        "name": "Olio Bar",
+        "author": "Paolo",
+        "description": "Stock Omarchy 4.5 bar with Olio geometry and optional liquid panels",
+    })
+    manifest["omarchy"] = {"clonedFrom": "omarchy.bar"}
+    _write_atomic(temporary / "manifest.json", json.dumps(manifest, indent=2) + "\n")
+    shutil.copy2(paths.bar_config, temporary / "bar.toml")
+    _write_atomic(temporary / "Bar.qml", _adapt_stock_bar(bar.read_text()))
+    if destination.exists():
+        shutil.rmtree(destination)
+    os.replace(temporary, destination)
+
+
 def _current_background_survives_refresh(paths: ThemePaths) -> bool:
     if not paths.current_background.is_symlink():
         return False
@@ -1018,12 +1184,17 @@ def _current_background_survives_refresh(paths: ThemePaths) -> bool:
 
 def _retire_legacy_bar_link(paths: ThemePaths) -> None:
     legacy = paths.legacy_user_bar_plugin
-    if not legacy.is_symlink():
-        return
     target = legacy.resolve(strict=False)
     legacy_source = paths.bar_plugin_source.parent / "paolo.bar"
-    if target in {legacy_source.resolve(strict=False), paths.bar_plugin_source.resolve()}:
+    if legacy.is_symlink() and target in {legacy_source.resolve(strict=False), paths.bar_plugin_source.resolve()}:
         legacy.unlink()
+
+    managed = paths.user_bar_plugin
+    if managed.is_symlink() and managed.resolve(strict=False) in {
+        paths.rendered_bar_plugin.resolve(strict=False),
+        paths.bar_plugin_source.resolve(strict=False),
+    }:
+        managed.unlink()
 
 
 def configure_theme(
@@ -1051,13 +1222,10 @@ def configure_theme(
     if fixed_shell_theme_config.is_file():
         _validate_theme_toml(fixed_shell_theme_config)
     _validate_background_metadata(paths.theme_assets / "backgrounds")
-    if not paths.bar_plugin_source.joinpath("manifest.json").is_file():
-        raise ThemeError(f"olio.bar source is incomplete: {paths.bar_plugin_source}")
     if not paths.hypr_looknfeel_source.is_file():
         raise ThemeError(f"Hyprland look-and-feel source is missing: {paths.hypr_looknfeel_source}")
     _validate_bar_config(paths.bar_config)
 
-    backend.validate_bar_plugin(paths.bar_plugin_source)
     previous_active = backend.active_omarchy_path()
     previous_theme = (
         paths.current_theme_name.read_text().strip()
@@ -1073,7 +1241,7 @@ def configure_theme(
         stage(2, "Linking repository-managed theme files")
         for source, target in (
             (paths.rendered_theme_assets, paths.user_theme),
-            (paths.bar_plugin_source, paths.user_bar_plugin),
+            (paths.bar_config, paths.user_bar_config),
             (paths.hypr_looknfeel_source, paths.user_hypr_looknfeel),
         ):
             change = _ensure_managed_link(source, target, paths.backups_root)
@@ -1120,7 +1288,7 @@ def configure_theme(
             {
                 "bar_style": style,
                 "theme_assets_sha256": assets_digest,
-                "bar_plugin_sha256": _tree_digest(paths.bar_plugin_source),
+                "bar_plugin_sha256": _digest(paths.bar_config),
                 "preserved_paths": sorted(set(backups)),
             }
         )

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import tempfile
 import os
+import hashlib
+import json
 import subprocess
 import unittest
 from pathlib import Path
@@ -9,6 +11,7 @@ from unittest.mock import patch
 
 from omarchy_setup.cli import build_parser
 from omarchy_setup.modules.theme import host_integration
+from omarchy_setup.modules.theme import core as theme_core
 
 from omarchy_setup.modules.theme.core import (
     OmarchyThemeBackend,
@@ -81,6 +84,34 @@ class ThemeTests(unittest.TestCase):
         ui = system / "shell" / "Ui"
         ui.mkdir(parents=True)
         (ui / "KeyboardPanel.qml").write_text("stock keyboard panel\n")
+        stock_bar = system / "shell" / "plugins" / "bar"
+        stock_bar.mkdir(parents=True)
+        stock_bar_source = (
+            'Item {\n  property string position: "top"\n'
+            '  function bindPluginBarApi(api) {\n'
+            '    api.barSize = Qt.binding(function() { return root.barSize })\n  }\n'
+            '  readonly property int barSize: vertical ? Style.bar.sizeVertical : Style.bar.sizeHorizontal\n'
+            '  function applyBarConfig() {\n    position = normalizePosition(config.position)\n  }\n'
+            '  component BarPanel: PanelWindow {\n    exclusiveZone: thickness\n'
+            '    Item {\n      id: barStrip\n'
+            '      x: root.position === "right" ? parent.width - barWindow.thickness : 0\n'
+            '      y: root.position === "bottom" ? parent.height - barWindow.thickness : 0\n'
+            '      width: root.vertical ? barWindow.thickness : parent.width\n'
+            '      height: root.vertical ? parent.height : barWindow.thickness\n'
+            '      Rectangle {\n        color: root.transparent ? "transparent" : (root.glassy ? root.glassBackground : root.background)\n'
+            '      }\n    }\n  }\n}\n'
+        )
+        (stock_bar / "Bar.qml").write_text(stock_bar_source)
+        (stock_bar / "BarModel.js").write_text("// fixture\n")
+        (stock_bar / "manifest.json").write_text(json.dumps({
+            "schemaVersion": 1, "id": "omarchy.bar", "name": "Bar",
+            "version": "1.0.0", "author": "Omarchy", "description": "fixture",
+            "kinds": ["bar"], "entryPoints": {"bar": "Bar.qml"},
+        }))
+        digest = hashlib.sha256(stock_bar_source.encode()).hexdigest()
+        supported_bar = patch.object(theme_core, "SUPPORTED_STOCK_BAR_SHA256", {digest})
+        supported_bar.start()
+        self.addCleanup(supported_bar.stop)
         (ui / "PluginBarApi.qml").write_text(
             "import QtQuick\nQtObject {\n"
             "  property int barSize: 0\n"
@@ -160,6 +191,10 @@ class ThemeTests(unittest.TestCase):
                 "    return true\n"
                 "  }\n"
                 "    delete copy.__sourceDir\n"
+                "  function barEntryConfigured(pluginId) {\n"
+                "    var location = shell.pluginRegistry.findEntryLocation(shell.shellConfig, pluginId)\n"
+                "    return location && location.kind === \"bar\"\n"
+                "  }\n"
                 "      _barEntryShellLookup: function(ownerId, moduleName) {\n"
                 "  FileView {\n"
                 "    id: defaultsFile\n"
@@ -168,6 +203,12 @@ class ThemeTests(unittest.TestCase):
                 "  FileView {\n"
                 "    id: userConfigFile\n"
                 "    path: shell.userConfigPath\n"
+                "    watchChanges: true\n"
+                "    atomicWrites: true\n"
+                "    printErrors: false\n"
+                "    onLoaded: shell.applyShellConfig()\n"
+                "    onLoadFailed: function(error) { shell.applyShellConfig() }\n"
+                "    onFileChanged: reload()\n"
                 "  }\n"
                 "  Component.onCompleted: {\n"
                 "    console.log(\"omarchy-shell paths\",\n"
@@ -461,8 +502,8 @@ class ThemeTests(unittest.TestCase):
             apply_theme(self.paths, self.backend)
         overlay = self.paths.overlay_shell
         host = (overlay / "shell.qml").read_text()
-        self.assertIn("hasCurrentBarCapabilities()", host)
-        self.assertIn("OlioHostedWidgets.create(shell, key, moduleName, parent, barApi, settings)", host)
+        self.assertNotIn("OlioHostedWidgets", host)
+        self.assertNotIn("createBarWidget", host)
         self.assertIn("ArtworkInfo { }", host)
         self.assertTrue((overlay / "services" / "ArtworkInfo.qml").is_file())
         self.assertTrue((overlay / "services" / "ArtworkInfoIcon.svg").is_file())
@@ -520,11 +561,11 @@ class ThemeTests(unittest.TestCase):
         self.assertEqual(floating_shell["popups"]["background-alpha"], source_shell["popups"]["background-alpha"])
         self.assertEqual(floating_shell["bar"]["background"], palette["dark_background"])
         self.assertEqual(floating_shell["popups"]["background"], palette["dark_background"])
-        self.assertEqual(self.paths.user_bar_plugin.resolve(), self.paths.bar_plugin_source.resolve())
+        self.assertEqual(self.paths.user_bar_config.resolve(), self.paths.bar_config.resolve())
         self.assertEqual(self.paths.user_hypr_looknfeel.resolve(), self.paths.hypr_looknfeel_source.resolve())
         config = __import__("json").loads(shell_config.read_text())
         self.assertEqual(config["idle"]["lock"], 300)
-        self.assertEqual(config["bar"]["id"], "olio.bar")
+        self.assertEqual(config["bar"]["id"], "omarchy.bar")
         self.assertEqual(config["bar"]["position"], "top")
         self.assertEqual(config["bar"]["style"], "floating")
         self.assertEqual(config["bar"]["centerAnchor"], "omarchy.clock")

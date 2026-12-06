@@ -41,19 +41,23 @@ def _replace(path: Path, old: str, new: str) -> None:
 
 def install(shell: Path, templates: Path) -> None:
     validate_sources(shell)
-    for name in (
-        "OlioHostedWidgets.js", "OlioHostedBarWidget.qml", "ArtworkInfo.qml",
-        "ArtworkInfoIcon.svg",
-    ):
+    for name in ("ArtworkInfo.qml", "ArtworkInfoIcon.svg"):
         shutil.copy2(templates / name, shell / "services" / name)
     legacy_source_dir_filter = "    delete copy.__sourceDir\n"
     if legacy_source_dir_filter in (shell / "shell.qml").read_text():
         _replace(shell / "shell.qml", legacy_source_dir_filter,
                  "    // Preserve bundled script discovery for third-party plugins.\n")
-    _replace(shell / "shell.qml", 'import "services"\n',
-             'import "services"\nimport "services/OlioHostedWidgets.js" as OlioHostedWidgets\n')
     _replace(shell / "shell.qml", "ShellRoot {\n  id: shell\n",
              "ShellRoot {\n  id: shell\n\n  ArtworkInfo { }\n")
+    _replace(shell / "shell.qml",
+             "  property bool userConfigUnreadable: false\n",
+             "  property bool userConfigUnreadable: false\n"
+             "  property int userConfigLoadError: FileViewError.Success\n")
+    _replace(shell / "shell.qml",
+             "    userConfigUnreadable = !!userText.trim() && !user\n",
+             "    var readFailed = userConfigLoadError !== FileViewError.Success "
+             "&& userConfigLoadError !== FileViewError.FileNotFound\n"
+             "    userConfigUnreadable = readFailed || (!!userText.trim() && !user)\n")
     _replace(shell / "shell.qml",
              "    id: defaultsFile\n"
              "    path: shell.defaultsPath\n",
@@ -67,25 +71,27 @@ def install(shell: Path, templates: Path) -> None:
              "    path: shell.userConfigPath\n"
              "    blockLoading: true\n")
     _replace(shell / "shell.qml",
+             "    atomicWrites: true\n"
+             "    printErrors: false\n"
+             "    onLoaded: shell.applyShellConfig()\n"
+             "    onLoadFailed: function(error) { shell.applyShellConfig() }\n",
+             "    atomicWrites: true\n"
+             "    printErrors: false\n"
+             "    onLoaded: {\n"
+             "      shell.userConfigLoadError = FileViewError.Success\n"
+             "      shell.applyShellConfig()\n"
+             "    }\n"
+             "    onLoadFailed: function(error) {\n"
+             "      shell.userConfigLoadError = error\n"
+             "      shell.applyShellConfig()\n"
+             "    }\n")
+    _replace(shell / "shell.qml",
              "  Component.onCompleted: {\n"
              "    console.log(\"omarchy-shell paths\",\n",
              "  Component.onCompleted: {\n"
              "    // Resolve configuration before plugin discovery can mutate it.\n"
              "    shell.loadDefaults(defaultsFile.text())\n"
              "    console.log(\"omarchy-shell paths\",\n")
-    marker = "      _barEntryShellLookup: function(ownerId, moduleName) {\n"
-    _replace(shell / "shell.qml", marker,
-             "      _createBarWidget: function(moduleName, parent, barApi, settings) {\n"
-             "        return hasCurrentBarCapabilities()\n"
-             "          ? OlioHostedWidgets.create(shell, key, moduleName, parent, barApi, settings) : null\n"
-             "      },\n" + marker)
-    api = shell / "services" / "PluginShellApi.qml"
-    _replace(api, "  property var _barEntryShellLookup: null\n",
-             "  property var _barEntryShellLookup: null\n  property var _createBarWidget: null\n")
-    _replace(api, "  function serviceFor(id) {\n",
-             "  function createBarWidget(moduleName, parent, barApi, settings) {\n"
-             "    return _createBarWidget ? _createBarWidget(moduleName, parent, barApi, settings) : null\n"
-             "  }\n\n  function serviceFor(id) {\n")
     util = shell / "Commons" / "Util.qml"
     _replace(util, '["bash", "-lc", command]', '["bash", "-c", command]')
     _replace(util, '["bash", "-lc", \'exec "$@"\', "bash"]',

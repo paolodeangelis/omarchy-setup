@@ -170,6 +170,11 @@ zoom_native_configured() {
   [[ $(xdg-mime query default x-scheme-handler/zoommtg) == Zoom.desktop ]]
   [[ $(xdg-mime query default x-scheme-handler/zoomus) == Zoom.desktop ]]
 }
+environment_modules_configured() {
+  pacman -Q environment-modules >/dev/null
+  [[ -d /opt/modules && -d /opt/programs ]]
+  bash -ic 'type module >/dev/null && [[ :$MODULEPATH: == *:/opt/modules:* ]]'
+}
 program_plans() {
   local program
   while read -r program; do
@@ -263,6 +268,7 @@ elif [[ $PHASE == post-upgrade && $MODE == upgrade ]]; then
   step 'Install Flatpak prerequisite after upgrade' omarchy pkg add flatpak
   step 'Configure Flathub prerequisite after upgrade' flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
   step 'Post-upgrade program installation' "$LAUNCHER" install all -y -d --no-progress
+  step 'Environment Modules integration after upgrade' environment_modules_configured
   step 'Managed upgrade source report after upgrade' "$LAUNCHER" upgrade all --check --source
   step 'Native Zoom integration after upgrade' zoom_native_configured
   pacman -Q | sort > "$ARTIFACTS/packages-post-upgrade-before-repeat.txt"

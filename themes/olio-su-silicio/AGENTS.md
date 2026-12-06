@@ -9,7 +9,7 @@
 - Optional properties such as `barMargins` must not break stock plugin API initialization when absent. Check errors and object initialization before adjusting popup coordinates.
 - Keep third-party plugin source unchanged during bar integration work; use supported host interfaces and preserve scoped service access.
 - The standalone plugin module manages `tornikegomareli.spaces` and other third-party widgets. Theme activation must not install, update, move, or disable them. Their popup behavior remains an acceptance check in both bar modes.
-- `shell/OlioHostedWidgets.js` and `shell/OlioHostedBarWidget.qml` are a version-pinned host extension, installed by `modules/theme/host_integration.py`. Only the host creates configured registry widgets with their own service facade; never replace this with a generic service getter on the bar. QML object-tree sharing is not a security sandbox.
+- The generated Olio bar must retain Omarchy's stock `WidgetPool` and scoped plugin APIs. Do not reintroduce a parallel widget-host lifecycle or a generic service getter.
 - Reproduce the actual interaction: clicking Omastorm's bar widget opens its preview; summoning its standalone panel does not test that preview.
 - For shared bar/panel changes, check both styles with a built-in popup, a third-party popup, and a service-backed popup. Check backgrounds, corners, gaps, edge placement, switching/closing, and content loading. Include keyboard menus and OSD when shared shell behavior is affected.
 - Inspect screenshots for static appearance and recordings or live transitions for animation claims. Command success or a popup opening is insufficient. Record unavailable visual checks rather than claiming completion.

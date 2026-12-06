@@ -5,7 +5,7 @@
 [bar]
 # Alpha companions (where present) range from 0 (invisible) to 1 (opaque).
 background       = "palette.dark_background"
-background-alpha = 0.86
+background-alpha = 0.84
 text             = "palette.foreground"
 # Modules calling attention to themselves (recording, voxtype, alerts, updates)
 active           = "palette.red"
