@@ -7,7 +7,7 @@ source "$VM_TEST_DIR/shell-readiness.sh"
 ARTIFACTS=/tmp/omarchy-acceptance/setup
 mkdir -p "$ARTIFACTS"
 exec > >(tee -a "$ARTIFACTS/guest.log") 2>&1
-[[ $(id -u) != 0 && $(hostname) == omarchy-test ]] || { echo 'Refusing non-test host'; exit 1; }
+[[ $(id -u) != 0 && $(hostname) =~ ^omarchy-(test|vm)$ ]] || { echo 'Refusing non-test host'; exit 1; }
 systemd-detect-virt --vm >/dev/null
 [[ -s "$VM_TEST_DIR/run.json" ]] || { echo 'Missing harness run manifest'; exit 1; }
 PHASE=${1:?initial or post-upgrade}

@@ -80,7 +80,7 @@ def capture_panel(output, plugin, delay=2):
 
 
 def main():
-    if run("hostname").strip() != "omarchy-test":
+    if run("hostname").strip() not in {"omarchy-test", "omarchy-vm"}:
         raise RuntimeError("only run in the disposable acceptance guest")
     run("systemd-detect-virt", "--vm")
     output = Path(sys.argv[1])

@@ -59,6 +59,28 @@ def adapt_harness(text, upgrade, ovmf_code=None, ovmf_vars=None, image_command="
         if text.count("  magick ") != 2:
             raise RuntimeError("official image conversion contract changed; review adapter")
         text = text.replace("  magick ", f"  {image_command} ")
+    # The pinned 4.5 installer asks for a hostname; 4.6 removed that screen.
+    text = replace_once(text, '''  wait_for_screen_any "Conf *irm>" "you just typed" 60
+  type_text "$GUEST_PASSWORD"
+  capture_console "success-installer-05-password-confirmation"
+  press ret
+
+  wait_for_screen "look right" 60''', '''  wait_for_screen_any "Conf *irm>" "you just typed" 60
+  type_text "$GUEST_PASSWORD"
+  capture_console "success-installer-05-password-confirmation"
+  press ret
+
+  wait_for_screen_any "Hostname" "look right" 60
+  if [[ $SCREEN_MATCHED == "Hostname" ]]; then
+    type_text "$GUEST_HOSTNAME"
+    capture_console "success-installer-06-hostname"
+    press ret
+  fi
+  wait_for_screen "look right" 60''')
+    # The Apps grid can render just after the upstream 15-second layer probe.
+    text = replace_once(text,
+        'wait_for_guest_state "$name shortcut opens" 15 guest_layer_present',
+        'wait_for_guest_state "$name shortcut opens" 30 guest_layer_present')
     # App installation can exceed upstream's 420-second per-test limit.
     text = replace_once(text,
         "OMARCHY_PATH=/usr/share/omarchy OMARCHY_ACCEPTANCE_DIR=/tmp/omarchy-acceptance",

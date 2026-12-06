@@ -278,6 +278,15 @@ bootstrap_ssh() {
   done
 }
 ssh_guest "OMARCHY_PATH=/usr/share/omarchy OMARCHY_ACCEPTANCE_DIR=/tmp/omarchy-acceptance"
+  wait_for_screen_any "Conf *irm>" "you just typed" 60
+  type_text "$GUEST_PASSWORD"
+  capture_console "success-installer-05-password-confirmation"
+  press ret
+
+  wait_for_screen "look right" 60
+  if ! wait_for_guest_state "$name shortcut opens" 15 guest_layer_present "$namespace"; then
+    return 1
+  fi
   log "Collecting artifacts into $RUN_DIR"
 ssh_guest "tar -cf - /tmp/omarchy-acceptance"
 '''
@@ -293,6 +302,8 @@ ssh_guest "tar -cf - /tmp/omarchy-acceptance"
             self.assertIn('wait_for_screen "Password:" 20', adapted)
             self.assertIn('if wait_for_ssh "$ssh_timeout"', adapted)
             self.assertIn('... waiting for SSH (${waited}/${timeout}s)', adapted)
+            self.assertIn('wait_for_screen_any "Hostname" "look right" 60', adapted)
+            self.assertIn('shortcut opens" 30 guest_layer_present', adapted)
 
     def test_harness_adapter_supports_ubuntu_firmware_and_imagemagick(self):
         fixture = '''omarchy-pkg-add qemu-full edk2-ovmf socat imagemagick tesseract tesseract-data-eng
@@ -336,6 +347,15 @@ bootstrap_ssh() {
   done
 }
 ssh_guest "OMARCHY_PATH=/usr/share/omarchy OMARCHY_ACCEPTANCE_DIR=/tmp/omarchy-acceptance"
+  wait_for_screen_any "Conf *irm>" "you just typed" 60
+  type_text "$GUEST_PASSWORD"
+  capture_console "success-installer-05-password-confirmation"
+  press ret
+
+  wait_for_screen "look right" 60
+  if ! wait_for_guest_state "$name shortcut opens" 15 guest_layer_present "$namespace"; then
+    return 1
+  fi
   log "Collecting artifacts into $RUN_DIR"
 '''
         adapted = self.host.adapt_harness(

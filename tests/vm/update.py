@@ -20,7 +20,7 @@ def adapt_update(source):
 
 
 def main():
-    if subprocess.check_output(["hostname"], text=True).strip() != "omarchy-test":
+    if subprocess.check_output(["hostname"], text=True).strip() not in {"omarchy-test", "omarchy-vm"}:
         raise RuntimeError("requires disposable acceptance guest")
     subprocess.run(["systemd-detect-virt", "--vm"], check=True)
     root = Path("/usr/share/omarchy")
