@@ -583,6 +583,14 @@ class OmarchyProgramBackend:
             self._run(program.install_command, capture=quiet)
             WinAppsInstaller(WinAppsPaths.from_program_paths(paths)).prepare()
             return
+        if program.flatpak_id is not None:
+            # The same remote may exist in both installations; never prompt for scope.
+            for scope in ("--user", "--system"):
+                remotes = self._run(("flatpak", "remotes", scope, "--columns=name"))
+                if "flathub" in remotes.stdout.splitlines():
+                    self._run((*program.install_command[:2], scope, *program.install_command[2:]), capture=quiet)
+                    return
+            raise ProgramError("Flathub is not configured in the user or system Flatpak installation")
         # Several supported Omarchy installers launch their application after
         # installing it. Suppress only that launch so onboarding remains owned
         # by the explicit --login flag.

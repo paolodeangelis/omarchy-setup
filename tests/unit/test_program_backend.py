@@ -31,6 +31,24 @@ from omarchy_setup.modules.programs.core import (
 
 
 class ProgramBackendTests(unittest.TestCase):
+    def test_flatpak_install_selects_explicit_available_remote_scope(self):
+        program = next(p for p in PROGRAMS if p.name == "bluebubbles")
+        paths = ProgramPaths(Path("/unused"), Path("/unused/.bashrc"))
+        for scopes, expected in (({"--user", "--system"}, "--user"), ({"--system"}, "--system"), ({"--user"}, "--user"), (set(), None)):
+            with self.subTest(scopes=scopes):
+                backend = OmarchyProgramBackend()
+                def result(command, **kwargs):
+                    output = "flathub\n" if command[1] == "remotes" and command[2] in scopes else ""
+                    return subprocess.CompletedProcess(command, 0, output, "")
+                with patch.object(backend, "_run", side_effect=result) as run:
+                    if expected is None:
+                        with self.assertRaisesRegex(ProgramError, "Flathub is not configured"):
+                            backend.install(program, paths, quiet=True)
+                        self.assertFalse(any(c.args[0][1] == "install" for c in run.call_args_list))
+                    else:
+                        backend.install(program, paths, quiet=True)
+                        self.assertEqual(run.call_args.args[0], ("flatpak", "install", expected, "--noninteractive", "flathub", program.flatpak_id))
+
     @patch("omarchy_setup.modules.programs.core.subprocess.run")
     def test_dropbox_detection_accepts_upstream_dependency_changes(self, run):
         program = next(p for p in PROGRAMS if p.name == "dropbox")
