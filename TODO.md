@@ -134,7 +134,7 @@ These audit findings are not authorization to change the accepted desktop. Repro
 
 ## Testing / CI
 - [x] Run `47718199866` passed pinned Omarchy 4.5.0, fresh 4.6.0, and WinApps VM jobs, confirming the preceding harness, Dropbox, Spotify and shell-readiness corrections.
-- [ ] Complete configured 4.5.0 → 4.6.0 upgrade acceptance: run `47718199866` stopped at BlueBubbles because user and system Flathub remotes made noninteractive installation ambiguous. Installer now selects an explicit existing scope (user preferred); 198 local tests pass, including both/single/missing remote cases. Full upgrade and post-reboot VM confirmation remain pending. Evidence: `/tmp/omarchy-run-47718199866-upgrade/harness.log`.
+- [ ] Complete configured 4.5.0 → 4.6.0 upgrade acceptance: run `47739606996` passed pinned/fresh/WinApps and the Flatpak fix; upgrade stopped at ClickUp's AUR source checksum mismatch. User authorized checksum-mismatch warnings only in disposable CI guests, for all AUR sources. Temporary makepkg library preserves other errors and records expected/actual hashes in the final report; local utility unchanged. 202 local tests pass, including real makepkg download verification with mismatch/missing/malformed/signature/report-write cases. Full VM confirmation pending.
 - [x] Unit-test framework
 - [x] Integration tests
 - [x] GitHub Actions basic CI

@@ -33,6 +33,13 @@ it is not an exactly-once release webhook. Failed runs can be rerun manually.
 
 ## Evidence and limits
 
+Disposable guests permit AUR source checksum mismatches under the explicit CI
+policy in `checksum_policy.py`. A temporary makepkg library records the expected
+and actual hashes, warns, and continues the build. The final report lists these
+unverified sources even when compatibility passes. Missing sources, malformed
+recipes, signature checks, build failures, ISO hashes, and all local utility
+installations retain normal enforcement. This does not certify package integrity.
+
 After fast checks, fresh baseline, fresh candidate, configured upgrade and the
 independent Ubuntu Windows test may run concurrently on separate hosted runners.
 Guest acceptance writes per-step JSONL results, durations and exit codes. The

@@ -80,6 +80,17 @@ def render(root, environment):
         lines.append("| " + " | ".join(cell(row[k]) for k in
                      ("target", "phase", "category", "name", "status", "seconds", "exit_code")) + " |")
     lines += ["", "</details>", "", "## Warnings and coverage gaps", ""]
+    checksum_rows = set()
+    for path in sorted(root.rglob('source-checksums.jsonl')):
+        for line in path.read_text().splitlines():
+            row = json.loads(line)
+            checksum_rows.add(tuple(row[key] for key in ('package', 'source', 'algorithm', 'expected', 'actual')))
+    if checksum_rows:
+        lines += ["", "### Unverified package sources accepted in disposable CI", "",
+                  "**Source integrity exceptions occurred. A passing compatibility result does not certify these downloads. Local installations retain checksum enforcement.**", "",
+                  "| Package | Source | Algorithm | Expected | Downloaded |", "|---|---|---|---|---|"]
+        for row in sorted(checksum_rows):
+            lines.append('| ' + ' | '.join(cell(value) for value in row) + ' |')
     for problem in problems:
         lines.append(f"- {cell(problem)}")
     warnings = collections.Counter()

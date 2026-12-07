@@ -14,6 +14,10 @@ export OMARCHY_SHELL_IPC_TIMEOUT=10s
 [[ -s "$VM_TEST_DIR/run.json" ]] || { echo 'Missing harness run manifest'; exit 1; }
 PHASE=${1:?initial or post-upgrade}
 MODE=$(jq -r .mode "$VM_TEST_DIR/run.json")
+# This policy is never installed with the utility or applied to the host.
+python3 "$VM_TEST_DIR/checksum_policy.py" prepare
+export MAKEPKG_LIBRARY=/tmp/omarchy-ci-makepkg
+export OMARCHY_CI_CHECKSUM_REPORTER="$VM_TEST_DIR/checksum_policy.py"
 LAUNCHER="$HOME/.local/bin/omarchy-setup"
 SETUP_ROOT="$HOME/.omarchy-setup"
 STATE_ROOT="$HOME/.local/state/omarchy-setup"
